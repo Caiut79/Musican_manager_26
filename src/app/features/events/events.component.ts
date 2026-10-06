@@ -111,6 +111,11 @@ export class EventsComponent implements OnInit {
 
   deleteEvent(id: string) {
     this.events = this.events.filter(e => e.id !== id);
+    const concerts = JSON.parse(localStorage.getItem('mm_concerts') || '[]');
+    if (Array.isArray(concerts)) {
+      const nextConcerts = concerts.filter((concert: any) => `${concert?.id || ''}` !== `${id || ''}`);
+      localStorage.setItem('mm_concerts', JSON.stringify(nextConcerts));
+    }
     this.saveEvents();
   }
 

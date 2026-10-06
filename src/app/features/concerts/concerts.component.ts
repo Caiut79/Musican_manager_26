@@ -141,6 +141,10 @@ export class ConcertsComponent implements OnInit, OnDestroy {
   importRows: ImportConcertRow[] = [];
   importResolving = false;
   importFocus: { rowId: string; col: ImportCol } | null = null;
+
+  // Stato modifica concerto esistente (permette anche l'aggiunta della band successivamente)
+  editingConcertId: string | null = null;
+
   newContact = {
     type: 'band' as 'band' | 'school' | 'student',
     displayName: '',
@@ -189,6 +193,7 @@ export class ConcertsComponent implements OnInit, OnDestroy {
       this.bandCredits = this.readBandCredits();
       this.contacts = this.readContacts();
       this.concerts = this.mergeConcertsFromAgenda(this.concerts);
+      this.concerts = this.reconcileConcertsWithAgenda(this.concerts);
       this.concerts = this.applyBandPaymentProfile(this.concerts);
       this.concerts = this.applyAverageFeeFromContacts(this.concerts);
       // --- FILTRO CUTOFF DATA INIZIO SINCRO: mostro solo concerti >= data filtro ---
@@ -296,11 +301,11 @@ export class ConcertsComponent implements OnInit, OnDestroy {
   }
 
   get activeConcertCount(): number {
-    return this.concerts.filter(c => c.executionStatus === 'da_fare').length;
+    return this.concerts.filter(c => this.isUpcomingConcert(c)).length;
   }
 
   get pastConcertCount(): number {
-    return this.concerts.filter(c => c.executionStatus !== 'da_fare').length;
+    return this.concerts.filter(c => !this.isUpcomingConcert(c)).length;
   }
 
   get concertsEmptyLabel(): string {
@@ -428,36 +433,74 @@ export class ConcertsComponent implements OnInit, OnDestroy {
     }
     const v = this.form.value;
     const selectedDate = `${v.date || ''}`.trim();
-    if (this.hasDjConflictOnDate(selectedDate)) {
+    if (this.hasDjConflictOnDate(selectedDate) && !this.editingConcertId) {
       window.alert('Data già occupata da un DJ set');
       return;
     }
-    const record: ConcertRecord = {
-      id: crypto.randomUUID(),
-      title: `${v.title || ''}`.trim(),
-      date: `${v.date || ''}`,
-      timeStart: `${v.timeStart || ''}`,
-      venue: `${v.venue || ''}`.trim(),
-      address: `${v.address || ''}`.trim(),
-      lineupType: `${v.lineupType || 'duo'}`,
-      agreedFee: Number(v.agreedFee || 0),
-      reimbursement: Number(v.reimbursement || 0),
-      contactId: `${v.contactId || ''}` || null,
-      billingMode: (v.billingMode === 'in_fattura' ? 'in_fattura' : 'fuori_fattura'),
-      paymentCadence: (v.paymentCadence === 'mensile' ? 'mensile' : 'prestazione'),
-      monthlySettlement: (v.monthlySettlement === 'bonifico' ? 'bonifico' : 'acconto'),
-      extraExpensesOutsideInvoice: v.extraExpensesOutsideInvoice !== false,
-      executionStatus: 'da_fare',
-      reimbursedAmount: 0,
-      notes: `${v.notes || ''}`.trim(),
-      bands: (v.bands || []).map(x => `${x || ''}`.trim()).filter(Boolean),
-      musicians: (v.musicians || []).map(x => `${x || ''}`.trim()).filter(Boolean),
-      createdAt: new Date().toISOString()
-    };
-    this.concerts.unshift(record);
-    this.persistConcerts();
-    this.appendToAgenda(record);
-    void this.syncSupabaseEvents();
+    const bands = (v.bands || []).map(x => `${x || ''}`.trim()).filter(Boolean);
+    const musicians = (v.musicians || []).map(x => `${x || ''}`.trim()).filter(Boolean);
+
+    if (this.editingConcertId) {
+      // === MODALITÀ MODIFICA ===
+      const idx = this.concerts.findIndex(c => c.id === this.editingConcertId);
+      if (idx === -1) return;
+      const existing = this.concerts[idx];
+      const updated: ConcertRecord = {
+        ...existing,
+        title: `${v.title || ''}`.trim(),
+        date: `${v.date || ''}`,
+        timeStart: `${v.timeStart || ''}`,
+        venue: `${v.venue || ''}`.trim(),
+        address: `${v.address || ''}`.trim(),
+        lineupType: `${v.lineupType || 'duo'}`,
+        agreedFee: Number(v.agreedFee || 0),
+        reimbursement: Number(v.reimbursement || 0),
+        contactId: `${v.contactId || ''}` || null,
+        billingMode: (v.billingMode === 'in_fattura' ? 'in_fattura' : 'fuori_fattura'),
+        paymentCadence: (v.paymentCadence === 'mensile' ? 'mensile' : 'prestazione'),
+        monthlySettlement: (v.monthlySettlement === 'bonifico' ? 'bonifico' : 'acconto'),
+        extraExpensesOutsideInvoice: v.extraExpensesOutsideInvoice !== false,
+        notes: `${v.notes || ''}`.trim(),
+        bands,
+        musicians,
+      };
+      this.concerts[idx] = updated;
+      this.persistConcerts();
+      this.syncConcertToAgenda(updated);
+      void this.syncSupabaseEvents();
+      this.rebuildMonthlyCreditAllocations();
+      this.cancelEditConcert();
+    } else {
+      // === MODALITÀ CREAZIONE NUOVO ===
+      const record: ConcertRecord = {
+        id: crypto.randomUUID(),
+        title: `${v.title || ''}`.trim(),
+        date: `${v.date || ''}`,
+        timeStart: `${v.timeStart || ''}`,
+        venue: `${v.venue || ''}`.trim(),
+        address: `${v.address || ''}`.trim(),
+        lineupType: `${v.lineupType || 'duo'}`,
+        agreedFee: Number(v.agreedFee || 0),
+        reimbursement: Number(v.reimbursement || 0),
+        contactId: `${v.contactId || ''}` || null,
+        billingMode: (v.billingMode === 'in_fattura' ? 'in_fattura' : 'fuori_fattura'),
+        paymentCadence: (v.paymentCadence === 'mensile' ? 'mensile' : 'prestazione'),
+        monthlySettlement: (v.monthlySettlement === 'bonifico' ? 'bonifico' : 'acconto'),
+        extraExpensesOutsideInvoice: v.extraExpensesOutsideInvoice !== false,
+        executionStatus: 'da_fare',
+        reimbursedAmount: 0,
+        notes: `${v.notes || ''}`.trim(),
+        bands,
+        musicians,
+        createdAt: new Date().toISOString()
+      };
+      this.concerts.unshift(record);
+      this.persistConcerts();
+      this.appendToAgenda(record);
+      void this.syncSupabaseEvents();
+    }
+
+    // Reset form
     this.form.reset({
       title: '',
       date: '',
@@ -477,6 +520,84 @@ export class ConcertsComponent implements OnInit, OnDestroy {
     while (this.bandsArray.length) this.bandsArray.removeAt(0);
     while (this.musiciansArray.length) this.musiciansArray.removeAt(0);
     this.showForm = false;
+  }
+
+  /** Avvia la modalità di modifica di un concerto esistente (riempie il form patchValue) */
+  startEditConcert(concert: ConcertRecord): void {
+    this.editingConcertId = concert.id;
+    while (this.bandsArray.length) this.bandsArray.removeAt(0);
+    while (this.musiciansArray.length) this.musiciansArray.removeAt(0);
+    (concert.bands || []).forEach(b => this.bandsArray.push(this.fb.control(b)));
+    (concert.musicians || []).forEach(m => this.musiciansArray.push(this.fb.control(m)));
+    this.form.patchValue({
+      title: concert.title || '',
+      date: concert.date || '',
+      timeStart: concert.timeStart || '',
+      venue: concert.venue || '',
+      address: concert.address || '',
+      lineupType: concert.lineupType || 'duo',
+      agreedFee: concert.agreedFee ?? 0,
+      reimbursement: concert.reimbursement ?? 0,
+      contactId: concert.contactId || '',
+      billingMode: concert.billingMode || 'fuori_fattura',
+      paymentCadence: concert.paymentCadence || 'prestazione',
+      monthlySettlement: concert.monthlySettlement || 'acconto',
+      extraExpensesOutsideInvoice: concert.extraExpensesOutsideInvoice !== false,
+      notes: concert.notes || '',
+    });
+    this.showForm = true;
+    this.showInlineContact = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /** Annulla la modalità di modifica e pulisce il form */
+  cancelEditConcert(): void {
+    this.editingConcertId = null;
+  }
+
+  /** Toggle diretto "Pagato" per concerti svolti (senza passare da Contabilità).
+   *  Se il concerto non ha pagamenti → crea un pagamento SALDO pari all'importo dovuto.
+   *  Se ha già dei pagamenti SALDO → li rimuove per tornare a "non pagato". */
+  togglePaidDirect(concert: ConcertRecord, domEvent?: MouseEvent): void {
+    if (domEvent) domEvent.stopPropagation();
+    const state = this.concertPaymentState(concert);
+    const isPagato = state === 'pagato';
+
+    if (isPagato) {
+      // Riporta a "non pagato": rimuove TUTTI i pagamenti per questo evento
+      const remaining = this.servicePayments.filter(p => p.eventId !== concert.id);
+      this.servicePayments = remaining;
+      localStorage.setItem('mm_service_payments', JSON.stringify(remaining));
+    } else {
+      // Segna "Pagato": aggiungi un pagamento SALDO per l'importo totale dovuto
+      const dueAmount = this.concertDueAmount(concert);
+      if (dueAmount <= 0) {
+        window.alert('Nessun importo dovuto per questo concerto');
+        return;
+      }
+      const payment: ServicePayment & { id?: string; createdAt?: string; category?: string; paymentMethod?: string; paymentMode?: string; reimbursableExpenses?: number; taxableBase?: number; ivaPercent?: number; ivaAmount?: number; invoiceTotal?: number; cooperativeManaged?: boolean; cooperativeSettlementAt?: string | null; notes?: string } = {
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+        category: 'concerto',
+        eventId: concert.id,
+        receivedAmount: dueAmount,
+        paymentType: 'saldo',
+        paymentMethod: 'bonifico',
+        paymentMode: concert.billingMode === 'in_fattura' ? 'fattura_diretta' : 'pattuito_extra',
+        reimbursableExpenses: 0,
+        taxableBase: dueAmount,
+        ivaPercent: 0,
+        ivaAmount: 0,
+        invoiceTotal: dueAmount,
+        cooperativeManaged: false,
+        cooperativeSettlementAt: null,
+        notes: 'Inserito direttamente da sezione Concerti (toggle Pagato)',
+      };
+      this.servicePayments.unshift(payment as ServicePayment);
+      localStorage.setItem('mm_service_payments', JSON.stringify(this.servicePayments));
+    }
+    this.rebuildMonthlyCreditAllocations();
+    this.applyFilters();
   }
 
   copyConfirmationLink(id: string): void {
@@ -684,7 +805,9 @@ export class ConcertsComponent implements OnInit, OnDestroy {
   }
 
   applyFilters(): void {
-    const baseConcerts = this.concerts.filter(c => this.concertSection === 'attivi' ? c.executionStatus === 'da_fare' : c.executionStatus !== 'da_fare');
+    const baseConcerts = this.concerts.filter(c => this.concertSection === 'attivi'
+      ? this.isUpcomingConcert(c)
+      : !this.isUpcomingConcert(c));
     const filtered = baseConcerts
       .filter(concert => {
         if (this.filterBand) {
@@ -702,7 +825,7 @@ export class ConcertsComponent implements OnInit, OnDestroy {
 
     this.filteredConcerts = this.concertSection === 'attivi'
       ? [...filtered].sort((a, b) => this.compareConcertDateAsc(a, b) || a.createdAt.localeCompare(b.createdAt))
-      : filtered;
+      : [...filtered].sort((a, b) => this.compareConcertDateDesc(a, b) || b.createdAt.localeCompare(a.createdAt));
 
     const byKey = new Map<string, ConcertRecord[]>();
     for (const concert of this.filteredConcerts) {
@@ -718,7 +841,7 @@ export class ConcertsComponent implements OnInit, OnDestroy {
       const monthlySettlement = concerts[0] ? this.concertMonthlySettlement(concerts[0]) : 'acconto';
       const sorted = this.concertSection === 'attivi'
         ? [...concerts].sort((a, b) => this.compareConcertDateAsc(a, b) || a.createdAt.localeCompare(b.createdAt))
-        : [...concerts];
+        : [...concerts].sort((a, b) => this.compareConcertDateDesc(a, b) || b.createdAt.localeCompare(a.createdAt));
       const dueExecuted = sorted
         .filter(c => c.executionStatus === 'effettuato')
         .reduce((sum, c) => sum + this.concertDueAmount(c), 0);
@@ -743,7 +866,11 @@ export class ConcertsComponent implements OnInit, OnDestroy {
           const bd = b.concerts[0]?.date || '';
           return ad.localeCompare(bd) || a.name.localeCompare(b.name);
         })
-      : groups;
+      : groups.sort((a, b) => {
+          const ad = a.concerts[0]?.date || '';
+          const bd = b.concerts[0]?.date || '';
+          return bd.localeCompare(ad) || a.name.localeCompare(b.name);
+        });
   }
 
   get availableBandFilters(): string[] {
@@ -1596,9 +1723,17 @@ export class ConcertsComponent implements OnInit, OnDestroy {
     return Number(raw.replace(/[^\d]/g, '').slice(0, 8)) || 0;
   }
 
+  private get todayIso(): string {
+    return new Date().toISOString().split('T')[0];
+  }
+
+  private isUpcomingConcert(concert: ConcertRecord): boolean {
+    return concert.executionStatus === 'da_fare' && !!concert.date && concert.date >= this.todayIso;
+  }
+
   private mergeConcertsFromAgenda(current: ConcertRecord[]): ConcertRecord[] {
     const events: EventDetail[] = readEventsForDisplay();
-    const concertsFromEvents = events.filter(e => e.type !== 'lesson');
+    const concertsFromEvents = events.filter(e => e.type === 'concert');
     const byId = new Map(current.map(c => [c.id, c]));
     concertsFromEvents.forEach(event => {
       const existing = byId.get(event.id);
@@ -1651,6 +1786,20 @@ export class ConcertsComponent implements OnInit, OnDestroy {
       });
     });
     return [...byId.values()];
+  }
+
+  private reconcileConcertsWithAgenda(current: ConcertRecord[]): ConcertRecord[] {
+    const agendaConcertIds = new Set(
+      readEventsForDisplay()
+        .filter(event => event.type === 'concert')
+        .map(event => `${event.id || ''}`.trim())
+        .filter(Boolean)
+    );
+
+    return current.filter(concert => {
+      if (concert.executionStatus !== 'da_fare') return true;
+      return agendaConcertIds.has(`${concert.id || ''}`.trim());
+    });
   }
 
   private applyBandPaymentProfile(concerts: ConcertRecord[]): ConcertRecord[] {

@@ -1,12 +1,13 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
+import { FormBuilder, FormGroup, FormArray, Validators } from '@angular/forms';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
-import { EventDetail } from '../../models/event-detail';
+import { EventDetail, BandMember } from '../../models/event-detail';
 import { AppNotification } from '../../models/notification';
 import { SupabaseService } from '../../core/supabase.service';
 import { formatItalianAddressLabel, italianAddressTypeScore } from '../../core/italian-geo';
-import { readEventsWithBackfill, persistEventsWithSync, runMigration_MarkPastEventsPaidZero, runMigration_WipePastEventsFromAppOnly, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill, persistEventsWithSync, runMigration_MarkPastEventsPaidZero, runMigration_DeduplicateEvents } from '../../core/local-storage.service';
 import { GoogleCalendarService } from '../../core/google-calendar.service';
 
 // Helper parsing JSON sicuro da localStorage (pattern condiviso)
@@ -14,6 +15,14 @@ function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try { return JSON.parse(raw) as T; }
   catch { return fallback; }
+}
+
+// Safe trim robusto: gestisce any (boxed String, null, number, object, undefined)
+function safeTrim(v: unknown): string {
+  if (typeof v === 'string') return v.trim();
+  if (v == null) return '';
+  try { return String(v).trim(); }
+  catch { return ''; }
 }
 
 type CalendarCell = {
@@ -150,10 +159,19 @@ export class DashboardComponent implements OnInit, OnDestroy {
   gcalQuickMsg = '';
   gcalState: 'not_configured' | 'disconnected' | 'connecting' | 'connected' | 'expired' | 'error' = 'disconnected';
 
+  // Stato modale dettaglio evento (CRUD)
+  showEventDetail = false;
+  selectedEventId: string | null = null;
+  selectedEventFull: EventDetail | null = null;
+  editMode = false;
+  detailForm!: FormGroup;
+
   /** Pulisci sottoscrizioni (eventsChanged$, ecc.) al cambio view */
   private readonly _destroy$ = new Subject<void>();
 
-  private refundedConcertIds = new Set<string>();
+  // 🎨 Mappa id evento concerto → executionStatus letta da mm_concerts (FONTE VERITIERIA)
+  //    valori possibili: 'effettuato' | 'annullato' | 'rimborsato' | 'da_fare'
+  private concertExecutionStatusMap = new Map<string, 'effettuato' | 'annullato' | 'rimborsato' | 'da_fare'>();
   private overduePromptStateKey = 'mm_overdue_prompt_state_v3';
   private overduePromptProcessedKey = 'mm_overdue_prompt_processed_v1';
   private addressTimer: ReturnType<typeof setTimeout> | null = null;
@@ -174,8 +192,26 @@ export class DashboardComponent implements OnInit, OnDestroy {
   constructor(
     private router: Router,
     private supabase: SupabaseService,
-    private gcal: GoogleCalendarService
-  ) {}
+    private gcal: GoogleCalendarService,
+    private fb: FormBuilder
+  ) {
+    // Inizializza il form di dettaglio/modifica evento (riutilizzato dal modale)
+    this.detailForm = this.fb.group({
+      title:        ['', Validators.required],
+      date:         ['', Validators.required],
+      timeStart:    ['', Validators.required],
+      timeEnd:      [''],
+      type:         ['concert', Validators.required],
+      venue:        [''],
+      address:      [''],
+      grossFee:     [0, [Validators.min(0)]],
+      netFee:       [0, [Validators.min(0)]],
+      compensoType: ['fuori_fattura'],
+      status:       ['pending'],
+      notes:        [''],
+      band:         this.fb.array([]),
+    });
+  }
 
   /** Tipi QuickCreate abilitati in base ai ruoli del profilo */
   private get activeQuickCreateKinds(): QuickCreateKind[] {
@@ -221,11 +257,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.draft = this.createDefaultDraft(this.defaultQuickCreateKind());
     }
 
-    const storedEvents: EventDetail[] = readEventsForDisplay();
+    // Per la Dashboard vogliamo TUTTO lo storico locale, non il cutoff di sync Google.
+    const storedEvents: EventDetail[] = readEventsWithBackfill();
     const withSignedContracts = this.ensureSignedContractsInEvents(storedEvents);
     const cleanedEvents = this.cleanupDashboardDraftEvents(withSignedContracts);
     const normalizedImported = this.ensureBandLabelOnConcertEvents(cleanedEvents);
     const roleScoped = this.filterEventsByRoles(normalizedImported);
+    const rawEventsForDebug = safeParse<any[]>(localStorage.getItem('mm_events'), []);
+    const rawDupBucketsForDebug = new Map<string, number>();
+    rawEventsForDebug.forEach((ev) => {
+      const key = `${ev?.date || ''}|${safeTrim(ev?.title).toLowerCase()}|${ev?.type || ''}`;
+      rawDupBucketsForDebug.set(key, (rawDupBucketsForDebug.get(key) || 0) + 1);
+    });
+    const filteredDupBucketsForDebug = new Map<string, number>();
+    roleScoped.forEach((ev) => {
+      const key = `${ev?.date || ''}|${safeTrim(ev?.title).toLowerCase()}|${ev?.type || ''}`;
+      filteredDupBucketsForDebug.set(key, (filteredDupBucketsForDebug.get(key) || 0) + 1);
+    });
     this.allEvents = [...roleScoped].sort((a, b) => a.date.localeCompare(b.date));
     const now = this.today;
     this.todayEvents    = roleScoped.filter(e => e.date === now);
@@ -234,35 +282,32 @@ export class DashboardComponent implements OnInit, OnDestroy {
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 5);
     this.buildCalendar();
-    this.refreshRefundedConcertIds();
+    this.refreshConcertExecutionStatusMap();
     this.contacts = this.readContacts();
 
-    // 🧹 MIGRAZIONE 1/2 "PULIZIA PASSATOIO DI PRIMAVERA
-    // TUTTI gli eventi con DATA < OGGI vengono rimossi SOLAMENTE dalla app
-    // (NON viene inviata nessuna DELETE a Google Calendar — 🔒)
-    // PRIMA di ogni altra migrazione cos' (incluso pagamenti zero).
-    // BACKUP AUTOMATICO creato in chiave "mm_backup_pre_wipe_past_{data}
-    // PRIMA di cancellare; in caso di ripensamenti si ripristina facilmente.
+    // 🧹 MIGRAZIONE 1: DEDUPLICAZIONE EVENTI (una-tantum!)
+    // Sostituisce la vecchia "wipe eventi passati" che invece nascondeva gli eventi dal calendario.
+    // Backup automatico in localStorage mm_backup_pre_dedup_{data}. Rimuove SOLO i duplicati
+    // (stessa data + titolo + tipo), tenendo la versione più recente o quella con googleEventId.
     try {
-      const nWiped = runMigration_WipePastEventsFromAppOnly();
-      if (nWiped > 0) {
-        console.info(`[Dashboard] ✅ Pulizia completata: ${nWiped} eventi passati rimossi dalla app (Google Calendar intatto!)`);
-        // Dopo la migrazione di wipe dobbiamo RILEGGERE gli eventi RIMASTI
-        // e RICREARE gli array della DASHBOARD perché quelli calcolati sopra
-        // sono vecchi e contengono eventi ormai cancellati!
-        let reloaded: EventDetail[] = readEventsForDisplay();
+      const dedupeResult = runMigration_DeduplicateEvents();
+      if (dedupeResult.removedCount > 0) {
+        console.info(`[Dashboard] 🧹 Deduplicazione completata: rimossi ${dedupeResult.removedCount} eventi duplicati su ${dedupeResult.beforeCount} totali. Backup: ${dedupeResult.backupKey}`);
+        // Ripopola tutti gli array del componente perché il conteggio è cambiato!
+        let reloaded: EventDetail[] = readEventsWithBackfill();
         reloaded = this.ensureSignedContractsInEvents(reloaded);
         reloaded = this.cleanupDashboardDraftEvents(reloaded);
         reloaded = this.ensureBandLabelOnConcertEvents(reloaded);
         const rs2 = this.filterEventsByRoles(reloaded);
         this.allEvents = [...rs2].sort((a, b) => a.date.localeCompare(b.date));
+        const now = this.today;
         this.todayEvents    = rs2.filter((e: EventDetail) => e.date === now);
-        this.upcomingEvents = rs2.filter((e: EventDetail) => e.date > now).sort((a: EventDetail, b: EventDetail) => a.date.localeCompare(b.date)).slice(0,5);
-        this.refreshRefundedConcertIds();
+        this.upcomingEvents = rs2.filter((e: EventDetail) => e.date > now).sort((a: EventDetail, b: EventDetail) => a.date.localeCompare(b.date)).slice(0, 5);
+        this.refreshConcertExecutionStatusMap();
         this.buildCalendar();
       }
     } catch (err) {
-      console.warn('[Dashboard] Pulizia eventi passati fallita (non bloccante):', err);
+      console.warn('[Dashboard] Deduplicazione eventi fallita (non bloccante):', err);
     }
 
     // 🚀 MIGRAZIONE STORICA 2/2: eventi PASSATI (eventuali NUOVI (se c'erano residui o bug)
@@ -353,7 +398,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   onDraftAddressInput(rawValue: string): void {
-    const value = `${rawValue || ''}`.trim();
+    const value = safeTrim(rawValue);
     if (this.addressTimer) clearTimeout(this.addressTimer);
     if (value.length < 2) {
       this.addressSuggestions = [];
@@ -366,7 +411,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   onDraftAddressFocus(): void {
     this.addressFocused = true;
-    const value = `${this.draft.address || ''}`.trim();
+    const value = safeTrim(this.draft.address);
     if (value.length >= 2) this.onDraftAddressInput(value);
   }
 
@@ -384,7 +429,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   launchExpenseCalculatorFromDraft(): void {
-    const destination = `${this.draft.address || this.draft.venue || ''}`.trim();
+    const destination = safeTrim(this.draft.address || this.draft.venue);
     if (!destination) {
       this.quickCreateError = 'Inserisci prima almeno indirizzo o venue';
       return;
@@ -407,7 +452,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   saveInlineContact(): void {
-    const name = `${this.newContactDraft.displayName || ''}`.trim();
+    const name = safeTrim(this.newContactDraft.displayName);
     if (!name) {
       this.quickCreateError = 'Inserisci nome contatto rubrica';
       return;
@@ -467,7 +512,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   saveQuickCreate(): void {
     if (!this.selectedDate) return;
-    const title = `${this.draft.title || ''}`.trim();
+    const title = safeTrim(this.draft.title);
     if (!title) {
       this.quickCreateError = 'Inserisci un titolo';
       return;
@@ -537,6 +582,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const all = readEventsWithBackfill();
     const filtered = all.filter(e => e.id !== eventId);
     persistEventsWithSync(filtered);
+    const concerts = JSON.parse(localStorage.getItem('mm_concerts') || '[]');
+    if (Array.isArray(concerts)) {
+      const nextConcerts = concerts.filter((concert: any) => `${concert?.id || ''}` !== `${eventId || ''}`);
+      localStorage.setItem('mm_concerts', JSON.stringify(nextConcerts));
+    }
     void this.syncSupabaseEvents();
     this.refreshEventCollections(filtered);
     this.buildCalendar();
@@ -548,7 +598,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   chipClasses(event: EventDetail): string[] {
-    if (this.refundedConcertIds.has(event.id)) return ['chip-refunded', this.typeClass(event)];
+    // 🎯 PRIORITA' 1 (più precisa): stato del concerto ESPLICITO da mm_concerts
+    const exec = this.concertExecutionStatusMap.get(event.id);
+    if (exec === 'annullato')  return ['chip-cancelled', this.typeClass(event)]; // ROSSO
+    if (exec === 'rimborsato') return ['chip-refunded',  this.typeClass(event)]; // ARANCIO/GIALLO
+    if (exec === 'effettuato') return ['chip-done',      this.typeClass(event)]; // VERDE
+
+    // Fallback: stato generico EventDetail (per eventi non-concerto o concerti senza mm_concerts)
     if (event.status === 'cancelled') return ['chip-cancelled', this.typeClass(event)];
     if (this.isEventCompleted(event)) return ['chip-done', this.typeClass(event)];
     return ['chip-todo', this.typeClass(event)];
@@ -561,19 +617,30 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return event.status === 'confirmed' || event.status === 'pending';
   }
 
-  private refreshRefundedConcertIds(): void {
+  /** 📖 Carica TUTTI gli executionStatus da mm_concerts (annullato / rimborsato / effettuato / da_fare)
+   *  in una mappa: è la fonte più veritiera per i colori dei chip sul calendario. */
+  private refreshConcertExecutionStatusMap(): void {
     const raw = JSON.parse(localStorage.getItem('mm_concerts') || '[]');
-    const refunded = Array.isArray(raw) ? raw.filter((c: any) => c?.executionStatus === 'rimborsato') : [];
-    this.refundedConcertIds = new Set(refunded.map((c: any) => `${c?.id || ''}`).filter(Boolean));
+    const concerts = Array.isArray(raw) ? raw : [];
+    const map = new Map<string, 'effettuato' | 'annullato' | 'rimborsato' | 'da_fare'>();
+    for (const c of concerts) {
+      const id = safeTrim(c?.id);
+      if (!id) continue;
+      const status = `${c?.executionStatus || ''}` as any;
+      if (status === 'annullato' || status === 'rimborsato' || status === 'effettuato' || status === 'da_fare') {
+        map.set(id, status);
+      }
+    }
+    this.concertExecutionStatusMap = map;
   }
 
   eventGroupLabel(event: EventDetail): string {
-    if (event.type === 'dj_set') return `${event.venue || event.address || ''}`.trim();
+    if (event.type === 'dj_set') return safeTrim(event.venue || event.address);
     if (event.type !== 'concert') return '';
     const notes = `${event.notes || ''}`;
     const extracted = this.sanitizeBandName(this.extractRubricaName(notes));
     if (extracted) return extracted;
-    const names = Array.isArray(event.band) ? event.band.map(x => `${x?.name || ''}`.trim()).filter(Boolean) : [];
+    const names = Array.isArray(event.band) ? event.band.map(x => safeTrim(x?.name)).filter(Boolean) : [];
     if (!names.length) return '';
     return names[0];
   }
@@ -582,7 +649,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     let changed = false;
     const next = events.map(ev => {
       if (ev.type !== 'concert') return ev;
-      const names = Array.isArray(ev.band) ? ev.band.map(x => `${x?.name || ''}`.trim()).filter(Boolean) : [];
+      const names = Array.isArray(ev.band) ? ev.band.map(x => safeTrim(x?.name)).filter(Boolean) : [];
       if (names.length) return ev;
       const extracted = this.sanitizeBandName(this.extractRubricaName(`${ev.notes || ''}`));
       if (!extracted) return ev;
@@ -679,7 +746,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private refreshEventCollections(storedEvents: EventDetail[]): void {
-    this.refreshRefundedConcertIds();
+    this.refreshConcertExecutionStatusMap();
     const roleScoped = this.filterEventsByRoles(storedEvents);
     const sorted = [...roleScoped].sort((a, b) => a.date.localeCompare(b.date));
     this.allEvents = sorted;
@@ -729,10 +796,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
       .map((x: any): ContactEntry => ({
         id: `${x.id || ''}`,
         type: x.type === 'school' || x.type === 'student' ? x.type : 'band',
-        displayName: `${x.displayName || ''}`.trim(),
+        displayName: safeTrim(x.displayName),
         priority: Number(x.priority || 3),
         averageFee: Number(x.averageFee || 0),
-        notes: `${x.notes || ''}`.trim(),
+        notes: safeTrim(x.notes),
         paymentCadence: x.paymentCadence === 'mensile' ? 'mensile' : 'prestazione',
         monthlySettlement: x.monthlySettlement === 'bonifico' ? 'bonifico' : 'acconto',
         createdAt: `${x.createdAt || ''}`
@@ -820,10 +887,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
         const gross = Number(this.draft.grossFee || 0);
         const currentNet = Number(this.draft.netFee || gross);
         this.draft.netFee = +(currentNet + totalExpense).toFixed(2);
-        const currentNotes = `${this.draft.notes || ''}`.replace(/\s*\[Spese viaggio:[^\]]+\]/gi, '').trim();
-        const routeText = `${result?.origin || ''} → ${result?.destination || ''}`.trim();
+        const currentNotes = safeTrim(`${this.draft.notes || ''}`.replace(/\s*\[Spese viaggio:[^\]]+\]/gi, ''));
+        const routeText = safeTrim(`${result?.origin || ''} → ${result?.destination || ''}`);
         const noteAddon = `[Spese viaggio: ${totalExpense.toFixed(2)}€${routeText ? ` • ${routeText}` : ''}]`;
-        this.draft.notes = `${currentNotes}${currentNotes ? ' ' : ''}${noteAddon}`.trim();
+        this.draft.notes = safeTrim(`${currentNotes}${currentNotes ? ' ' : ''}${noteAddon}`);
       }
     }
     localStorage.removeItem('mm_dashboard_expense_context');
@@ -831,9 +898,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private eventCounterpartLabel(event: EventDetail): string {
-    const venue = `${event.venue || ''}`.trim();
+    const venue = safeTrim(event.venue);
     if (venue) return venue;
-    const firstBand = `${event.band?.[0]?.name || ''}`.trim();
+    const firstBand = safeTrim(event.band?.[0]?.name);
     if (firstBand) return firstBand;
     return event.type === 'lesson' ? 'allievo da definire' : 'destinazione da definire';
   }
@@ -865,7 +932,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
       if (!res.ok) return;
       const rows = await res.json();
-      const current = `${this.draft.address || ''}`.trim();
+      const current = safeTrim(this.draft.address);
       if (this.normalizeAddress(current) !== this.normalizeAddress(query)) return;
       this.addressSuggestions = this.rankAddressRows(rows, query).slice(0, 7).map(x => x.label);
     } catch (error: any) {
@@ -897,7 +964,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private normalizeAddress(value: string): string {
-    return `${value || ''}`.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return safeTrim(value.toLowerCase()).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
 
   private addressTypeScore(addresstype: string): number {
@@ -935,7 +1002,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       .filter(e => e.date < this.today)
       .filter(e => !dismissed.has(e.id))
       .filter(e => !processed.has(e.id))
-      .filter(e => !this.refundedConcertIds.has(e.id));
+      .filter(e => {
+        // Salta i concerti GIA' marcati Annullati o Rimborsati (non serve chiedere come é andato!)
+        const exec = this.concertExecutionStatusMap.get(e.id);
+        return exec !== 'rimborsato' && exec !== 'annullato' && exec !== 'effettuato';
+      });
 
     const prompts: OverduePrompt[] = [];
     for (const ev of candidates) {
@@ -997,6 +1068,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (!p) return;
     this.overdueEventOutcome = outcome;
     this.applyOverdueOutcome(p.eventId, outcome);
+
+    // ⛔ Se ANNULLATO → salta TUTTA la parte dei pagamenti e passa SUBITO al prossimo evento scaduto
+    if (outcome === 'annullato') {
+      this.markOverdueEventProcessed(p.eventId);
+      this.dismissOverduePrompt(p.eventId); // non si ripresenta oggi
+      this.nextOverduePrompt(); // ← passa al prossimo o chiude popup se finiti
+      return;
+    }
+
     this.overdueStep = 'paymentAsk';
   }
 
@@ -1142,20 +1222,20 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private readOverduePromptState(): { date: string; dismissedEventIds: string[] } {
     const raw = JSON.parse(localStorage.getItem(this.overduePromptStateKey) || '{}');
-    const date = `${raw?.date || ''}`.trim();
-    const ids = Array.isArray(raw?.dismissedEventIds) ? raw.dismissedEventIds.map((x: any) => `${x || ''}`.trim()).filter(Boolean) : [];
+    const date = safeTrim(raw?.date);
+    const ids = Array.isArray(raw?.dismissedEventIds) ? raw.dismissedEventIds.map((x: any) => safeTrim(x)).filter(Boolean) : [];
     return { date, dismissedEventIds: ids };
   }
 
   private readOverdueProcessedEventIds(): Set<string> {
     const raw = JSON.parse(localStorage.getItem(this.overduePromptProcessedKey) || '[]');
-    const ids = Array.isArray(raw) ? raw.map((x: any) => `${x || ''}`.trim()).filter(Boolean) : [];
+    const ids = Array.isArray(raw) ? raw.map((x: any) => safeTrim(x)).filter(Boolean) : [];
     return new Set(ids);
   }
 
   private markOverdueEventProcessed(eventId: string): void {
     const processed = this.readOverdueProcessedEventIds();
-    processed.add(`${eventId || ''}`.trim());
+    processed.add(safeTrim(eventId));
     localStorage.setItem(this.overduePromptProcessedKey, JSON.stringify([...processed]));
   }
 
@@ -1165,30 +1245,29 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const contact = extracted ? this.contacts.find(c => c.type === 'band' && this.normalizeBandKey(c.displayName) === this.normalizeBandKey(extracted)) : undefined;
     const cadence = contact?.paymentCadence === 'mensile' ? 'mensile' : (notes.toLowerCase().includes('pagamento mensile') ? 'mensile' : 'prestazione');
     const monthlySettlement = contact?.monthlySettlement === 'bonifico' ? 'bonifico' : (notes.toLowerCase().includes('bonifico') ? 'bonifico' : 'acconto');
-    const bandName = this.sanitizeBandName(`${contact?.displayName || extracted || ''}`.trim());
+    const bandName = this.sanitizeBandName(safeTrim(contact?.displayName || extracted));
     const bandKey = this.normalizeBandKey(bandName);
     return { paymentCadence: cadence, monthlySettlement, bandName, bandKey };
   }
 
   private extractRubricaName(notes: string): string {
     const match = `${notes || ''}`.match(/\[Rubrica:([^\]]+)\]/i);
-    return `${match?.[1] || ''}`.trim();
+    return safeTrim(match?.[1]);
   }
 
   private normalizeBandKey(value: string): string {
-    return `${value || ''}`.toLowerCase().replace(/\s+/g, ' ').trim();
+    return safeTrim(value.toLowerCase().replace(/\s+/g, ' '));
   }
 
   private sanitizeBandName(value: string): string {
-    return `${value || ''}`
+    return safeTrim(`${value || ''}`
       .replace(/\|.*$/g, '')
       .replace(/•\s*priorit[aà].*$/gi, '')
       .replace(/-\s*priorit[aà].*$/gi, '')
       .replace(/·\s*pri\s*\d+/gi, '')
       .replace(/·\s*medio.*$/gi, '')
       .replace(/·\s*mensile/gi, '')
-      .replace(/·\s*a\s*serata/gi, '')
-      .trim();
+      .replace(/·\s*a\s*serata/gi, ''));
   }
 
   private hasAnyMonthlyCreditForBandSince(bandKey: string, sinceDate: string): boolean {
@@ -1196,7 +1275,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const list: BandCreditEntry[] = Array.isArray(raw) ? raw : [];
     const key = this.normalizeBandKey(bandKey);
     if (!key) return false;
-    const since = `${sinceDate || ''}`.trim();
+    const since = safeTrim(sinceDate);
     return list.some(x => this.normalizeBandKey(x.bandKey) === key && `${x.createdAt || ''}`.slice(0, 10) >= since);
   }
 
@@ -1217,7 +1296,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     let changed = false;
     for (const contract of contracts) {
       if (contract.status !== 'signed') continue;
-      if (!`${contract.eventDate || ''}`.trim()) continue;
+      if (!safeTrim(contract.eventDate)) continue;
       const marker = `contract:${contract.id}`;
       const existing = merged.find(event => `${event.notes || ''}`.includes(marker));
       if (existing) {
@@ -1260,7 +1339,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private cleanupDashboardDraftEvents(events: EventDetail[]): EventDetail[] {
     const filtered = events.filter(event => {
-      const title = `${event.title || ''}`.trim().toLowerCase();
+      const title = safeTrim(event.title).toLowerCase();
       const notes = `${event.notes || ''}`.toLowerCase();
       const isDashboardDraftTitle = title === 'nuovo concerto' || title === 'proposta concerto (bozza)';
       const isDraftNote = notes.includes('bozza creata da calendario dashboard') || notes.includes('bozza da dashboard');
@@ -1275,45 +1354,38 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private async syncSupabaseEvents(): Promise<void> {
     const profile = JSON.parse(localStorage.getItem('mm_profile_snapshot') || '{}');
-    const musicianId = `${profile.id || localStorage.getItem('musicianId') || ''}`.trim();
+    const musicianId = safeTrim(profile.id || localStorage.getItem('musicianId'));
     if (!musicianId) return;
     try {
       await this.supabase.syncEventsFromLocalStorage(musicianId);
     } catch {}
   }
 
-  /** Sync manuale rapido da Google Calendar (header pulsante) */
+  /** Sync manuale rapido: Push eventi locali → Google Calendar (Sola scrittura; nessun import Google→App) */
   async quickSyncGcal(): Promise<void> {
     this.gcalQuickMsg = '';
     if (this.gcalState !== 'connected') {
-      this.gcalQuickMsg = 'Connetti Google Calendar dal Profilo per sincronizzare';
+      this.gcalQuickMsg = 'Connetti Google Calendar dal Profilo per inviare eventi';
       return;
     }
     try {
-      this.gcalQuickMsg = 'Sincronizzazione in corso…';
-      const report = await this.gcal.importGoogleEvents();
-      if (report) {
-        const msg = [
-          report.imported ? `${report.imported} nuovi` : null,
-          report.updated ? `${report.updated} aggiornati` : null,
-          report.skipped ? `${report.skipped} invariati` : null,
-          report.conflicts ? `${report.conflicts} conflitti` : null
-        ].filter(Boolean).join(' · ');
-        this.gcalQuickMsg = msg ? `Sync completato: ${msg}` : 'Sync completato, nessuna modifica';
-        // Ricarica eventi dashboard dopo import
-        this._reloadEventsFromStorage();
-      } else {
-        this.gcalQuickMsg = 'Nessun report restituito';
-      }
+      this.gcalQuickMsg = '⛔ Modalità solo invio: eventi App → Google Calendar…';
+      // ⛔ PUSH-ONLY GLOBALE: runFullSync forza internamente skipImport=true in ogni caso.
+      // Qui preferiamo chiamare direttamente catchUpPushLocalEvents per essere espliciti.
+      this.gcal.catchUpPushLocalEvents();
+      this.gcalQuickMsg = '✅ Push completato! Eventi locali creati/aggiornati su Google Calendar. (Nessun evento Google importato in App.)';
+      // Ricarica eventi dashboard in caso di nuovi googleEventId patchati
+      this._reloadEventsFromStorage();
     } catch (err) {
       console.error('Dashboard quickSyncGcal fallito:', err);
-      this.gcalQuickMsg = 'Errore durante la sincronizzazione (vedi console)';
+      this.gcalQuickMsg = 'Errore durante invio a Google Calendar (vedi console)';
     }
   }
 
   /** Ricarica le liste eventi (today/upcoming/all + calendario) dopo una sync */
   private _reloadEventsFromStorage(): void {
-    const storedEvents: EventDetail[] = readEventsForDisplay();
+    // La dashboard deve riflettere anche gli eventi passati già locali.
+    const storedEvents: EventDetail[] = readEventsWithBackfill();
     const withSignedContracts = this.ensureSignedContractsInEvents(storedEvents);
     const cleanedEvents = this.cleanupDashboardDraftEvents(withSignedContracts);
     const normalizedImported = this.ensureBandLabelOnConcertEvents(cleanedEvents);
@@ -1336,5 +1408,165 @@ export class DashboardComponent implements OnInit, OnDestroy {
       `raw=${normalizedImported.length} eventi in storage`);
     void tot; void passati; void oggi; void futuri;
     this.buildCalendar();
+  }
+
+  // ════════════════════════════════════════════════ DETTAGLIO / MODIFICA EVENTO (MODALE)
+
+  /** Apre il modale dettaglio di un evento (da chip calendario o lista)
+   *  IMPORTANTE: gli passo l'evento $event in modo da fare stopPropagation()
+   *  quando clicco il chip dentro una cella (evita che si apra anche il create picker) */
+  openEventDetail(eventId: string, domEvent?: MouseEvent): void {
+    if (domEvent) {
+      domEvent.stopPropagation();
+      domEvent.preventDefault();
+    }
+    const found = this.allEvents.find(e => e.id === eventId);
+    if (!found) return;
+
+    // Chiudo il pannellino del giorno (day-create-panel) per evitare che si veda sotto il modale
+    this.selectedDate = null;
+
+    this.selectedEventId = eventId;
+    this.selectedEventFull = { ...found };
+    this.editMode = false;
+
+    const bandArr = this.detailForm.get('band') as FormArray;
+    while (bandArr.length) { bandArr.removeAt(0); }
+    (found.band || []).forEach(m => {
+      bandArr.push(this.fb.group({
+        name:       [m.name || '', Validators.required],
+        instrument: [m.instrument || ''],
+      }));
+    });
+
+    this.detailForm.patchValue({
+      title:        found.title || '',
+      date:         found.date || '',
+      timeStart:    found.timeStart || '',
+      timeEnd:      found.timeEnd || '',
+      type:         found.type || 'concert',
+      venue:        found.venue || '',
+      address:      found.address || '',
+      grossFee:     found.grossFee ?? 0,
+      netFee:       found.netFee ?? 0,
+      compensoType: found.compensoType || 'fuori_fattura',
+      status:       found.status || 'pending',
+      notes:        found.notes || '',
+    });
+
+    this.showEventDetail = true;
+  }
+
+  closeEventDetail(): void {
+    this.showEventDetail = false;
+    this.selectedEventId = null;
+    this.selectedEventFull = null;
+    this.editMode = false;
+    this.detailForm.reset({ type: 'concert', status: 'pending', grossFee: 0, netFee: 0, compensoType: 'fuori_fattura' });
+    const bandArr = this.detailForm.get('band') as FormArray;
+    while (bandArr.length) { bandArr.removeAt(0); }
+  }
+
+  toggleEdit(): void {
+    this.editMode = !this.editMode;
+  }
+
+  get detailBandArray(): FormArray {
+    return this.detailForm.get('band') as FormArray;
+  }
+
+  addDetailBandMember(): void {
+    this.detailBandArray.push(this.fb.group({
+      name:       ['', Validators.required],
+      instrument: [''],
+    }));
+  }
+
+  removeDetailBandMember(i: number): void {
+    this.detailBandArray.removeAt(i);
+  }
+
+  saveDetail(): void {
+    if (this.detailForm.invalid) { this.detailForm.markAllAsTouched(); return; }
+    if (!this.selectedEventId) return;
+
+    const v = this.detailForm.value;
+    const all: EventDetail[] = readEventsWithBackfill();
+    const idx = all.findIndex(e => e.id === this.selectedEventId);
+    if (idx === -1) return;
+
+    const now = new Date().toISOString();
+    const updatedBand: BandMember[] = (v.band as BandMember[] || []).filter(m => m && safeTrim(m.name));
+    all[idx] = {
+      ...all[idx],
+      title:        v.title ?? '',
+      date:         v.date ?? '',
+      timeStart:    v.timeStart ?? '',
+      timeEnd:      v.timeEnd || undefined,
+      type:         v.type || 'concert',
+      venue:        v.venue || '',
+      address:      v.address || '',
+      grossFee:     Number(v.grossFee || 0),
+      netFee:       Number(v.netFee || 0),
+      compensoType: v.compensoType || 'fuori_fattura',
+      status:       v.status || 'pending',
+      notes:        v.notes || '',
+      band:         updatedBand,
+      updatedAt:    now,
+    };
+
+    persistEventsWithSync(all);
+    void this.syncSupabaseEvents();
+    this.refreshEventCollections(all);
+    this.buildCalendar();
+    this.selectedEventFull = { ...all[idx] };
+    this.editMode = false;
+  }
+
+  deleteDetailEvent(): void {
+    if (!this.selectedEventId) return;
+    const ok = window.confirm('Eliminare definitivamente questo evento?');
+    if (!ok) return;
+    // Riusa il metodo già esistente che gestisce anche mm_concerts
+    const evId = this.selectedEventId;
+    this.closeEventDetail();
+    this.deleteEventFromDashboard(evId);
+  }
+
+  detailTypeLabel(type: string | undefined): string {
+    return this.eventTypeLabel(type || '');
+  }
+
+  detailStatusLabel(status: string | undefined): string {
+    const s = `${status || ''}`;
+    if (s === 'confirmed') return 'Confermato';
+    if (s === 'pending') return 'In attesa';
+    if (s === 'cancelled') return 'Annullato';
+    return s || '—';
+  }
+
+  detailCompensoLabel(ct: string | undefined): string {
+    if (!ct) return '';
+    return ct === 'fuori_fattura' ? '💵 Fuori fattura' : '🧾 In fattura';
+  }
+
+  detailFormatDate(dateStr: string | undefined): string {
+    if (!dateStr) return '—';
+    return new Date(dateStr + 'T00:00:00').toLocaleDateString('it-IT', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    });
+  }
+
+  detailOpenNav(app: 'waze' | 'google' | 'apple'): void {
+    if (!this.selectedEventFull) return;
+    const dest = this.selectedEventFull.address || this.selectedEventFull.venue;
+    if (!dest) return;
+    const enc = encodeURIComponent(dest);
+    const urls: Record<string, string> = {
+      waze:   `https://waze.com/ul?q=${enc}&navigate=yes`,
+      google: `https://www.google.com/maps/search/?api=1&query=${enc}`,
+      apple:  `http://maps.apple.com/?q=${enc}`,
+    };
+    window.open(urls[app], '_blank');
   }
 }

@@ -44,6 +44,31 @@
     border-radius: 2px;
     flex-shrink: 0;
   }
+  &.edit-mode {
+    border-left: 4px solid #059669;
+    padding-left: 12px;
+  }
+}
+
+/* ── Titoli sezione Concerti Attivi / Svolti ─────────────────────────────── */
+.section-title-band {
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+.stb-label {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 13px;
+  &.attivi {
+    background: #dbeafe;
+    color: #1e40af;
+  }
+  &.svolti {
+    background: #dcfce7;
+    color: #166534;
+  }
 }
 
 /* ─── Form grid ─────────────────────────────────────────────────────────────── */

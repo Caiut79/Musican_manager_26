@@ -12,10 +12,24 @@ import {
   registerGlobalOutgoingSyncHandler,
   tombstoneAddDeletedGoogleEventId,
   tombstoneHasDeletedGoogleEventId,
+  tombstoneClearAllDeletedGoogleIds,
   tombstoneHasDeletedTitleDate,
+  tombstoneClearAllDeletedTitleDates,
   normalizeTitleForDedup,
   eventDateTitleDedupKey,
   eventFullDedupKey,
+  linkRegistryHasLocalId,
+  linkRegistryHasGoogleId,
+  linkRegistryGetByLocal,
+  linkRegistryGetByGoogle,
+  linkRegistryUpsert,
+  linkRegistryDeleteByLocal,
+  linkRegistrySetState,
+  linkRegistryRebuildFromExistingEvents,
+  linkRegistryCount,
+  linkRegistryClearAll,
+  syncLogAppend,
+  LinkRegistryEntry,
 } from './local-storage.service';
 
 // ─── Tipi interni ────────────────────────────────────────────────────────────
@@ -111,6 +125,258 @@ export class GoogleCalendarService {
     try { this._eventsChanged$.next(); } catch { /* ignora */ }
   }
 
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 🆕 2026-09-23 CALENDARIO MORTO (NON PIÙ ESISTENTE): Cache + Repair Auto
+  // Problema concreto: se l'utente elimina dal proprio account Google il
+  // calendario che aveva scelto in Music Manager, il suo selectedCalendarId
+  // salvato in LS rimane SPORCO e TUTTE le chiamate API
+  //   /calendars/<ID_MORTO>/events
+  // finiscono per pushare dati su un calendario che NON ESISTE PIÙ → date
+  // ed eventi di "un calendario scomparso" tornano in errore / confondono.
+  //
+  // Soluzione 3 BARRIERE:
+  //   1. Cache Promise lista calendari 90s (evita 15 chiamate identiche!)
+  //   2. Helper validateSelectedCalendarOrRepair → check esistenza + reset
+  //   3. _ensureContext() chiamata ALL'ULTIMO secondo PRIMA di ogni API
+  // ═══════════════════════════════════════════════════════════════════════════
+  private _calendarListCache: Promise<GoogleCalendarEntry[]> | null = null;
+  private _calendarListCacheExpiresAt = 0;
+  private _fetchCalendarListCached(forceRefresh = false): Promise<GoogleCalendarEntry[]> {
+    const now = Date.now();
+    if (!forceRefresh && this._calendarListCache && now < this._calendarListCacheExpiresAt) {
+      return this._calendarListCache;
+    }
+    this._calendarListCache = Promise.resolve(this.fetchCalendarList());
+    this._calendarListCacheExpiresAt = now + 90_000;
+    return this._calendarListCache;
+  }
+  /** 🩹 Verifica che `selectedCalendarId` esista ANCORA in calendarList.
+   *  - Se la lista è vuota → ritorna false (niente da verificare / disconnesso)
+   *  - Se selected NON è in lista: ⚠️ CALENDARIO MORTO! Auto-reset primary
+   *  - Se selected ok: allinea summary se rinominato sul server
+   *  - ritorna true se adesso il calendario è valido. */
+  private async _validateSelectedCalendarOrRepair(): Promise<boolean> {
+    const selId = this._selectedCalendarId$.value;
+    const list = await this._fetchCalendarListCached(true);
+    if (!list || list.length === 0) {
+      if (selId) {
+        console.warn('[GCal] ⚠️ selectedCalendarId presente ma lista calendari vuota; skip repair.',
+          selId.slice(0, 16) + '...');
+      }
+      return false;
+    }
+    if (!selId) {
+      const primary = list.find(c => c.primary) ?? list[0];
+      console.info(`[GCal] 🩹 Nessun calendario selezionato → auto: ${primary.summary || primary.id}`);
+      await this.setSelectedCalendarId(primary.id, primary.summary);
+      return true;
+    }
+    const found = list.find(c => c.id === selId);
+    if (found) {
+      // Summary può essere stato rinominato dall'utente su Google → riallineamento soft
+      if ((found.summary || '') !== (this._selectedCalendarSummary$.value || '')) {
+        await this.setSelectedCalendarId(found.id, found.summary);
+      }
+      return true;
+    }
+    // ⚠️ ⚠️ CALENDARIO NON PIÙ ESISTENTE! Ripara subito.
+    const survivor = list.find(c => c.primary) ?? list[0];
+    const oldSummary = this._selectedCalendarSummary$.value || '';
+    console.warn(
+      `\n%c==========================================================\n` +
+      `%c  🚨 CALENDARIO SELEZIONATO NON PIÙ ESISTENTE!  \n` +
+      `%c==========================================================\n` +
+      `%c  Vecchio: ${oldSummary || '(nessun nome)'}  \n` +
+      `%c  ID vecchio: ${selId}  \n` +
+      `%c  → Auto-ripristino a: ${survivor.summary || survivor.id}  \n` +
+      `%c  → Nuovo ID: ${survivor.id}  \n` +
+      `%c  (eventuali sync futuri useranno il calendario corretto)\n` +
+      `%c==========================================================\n`,
+      'background:#fde68a;color:#111;font-weight:bold;padding:1px 4px;',
+      'background:#dc2626;color:#fff;font-weight:bold;padding:4px 12px;border-radius:4px;',
+      'background:#fde68a;color:#111;font-weight:bold;padding:1px 4px;',
+      'color:#78716c;',
+      'color:#b91c1c;',
+      'color:#15803d;font-weight:bold;',
+      'color:#1d4ed8;',
+      'color:#64748b;',
+      'background:#fde68a;color:#111;font-weight:bold;padding:1px 4px;'
+    );
+    // 🆕 2026-09-23 PRIMA di cambiare calendario: WIPE TOTALE stato sync.
+    // Se non lo facessimo: tutti i googleEventId presenti in mm_events puntano
+    // al VECCHIO calendario (morto/eliminato) → al prossimo sync:
+    //   UPDATE 404 → marca REMOTELY_DELETED → patch googleEventId=null
+    //   → CREATE li rigenera tutti sul nuovo calendario! ("le date tornano al terzo refresh")
+    // Con questo wipe preventivo invece: la prossima volta gli eventi vengono CREATI da zero
+    // puliti sul calendario NUOVO, senza carryover dal vecchio.
+    await this._hardWipeAllGCalSyncState(
+      `CALENDARIO MORTO (${oldSummary.slice(0, 24) || selId.slice(0, 20)}) → switch a [${survivor.summary || survivor.id}]`,
+      { stripAllGoogleEventIds: true }
+    );
+    await this.setSelectedCalendarId(survivor.id, survivor.summary);
+    return true;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  🧹  PERSISTENZA RESIDUA WIPE PROFONDA 360°  (2026-09-23 STOP date ritorno)
+  // ═══════════════════════════════════════════════════════════════════════════
+  /** 1/2 Rimuove il campo `googleEventId` da TUTTI gli eventi nel localStorage mm_events.
+   *  Usato quando cambia il calendario selezionato o disconnect: gli ID del vecchio
+   *  calendario SEMPLICEMENTE NON VALGONO PIÙ' (appartengono a un altro calendario!).
+   *  Restituisce numero di eventi modificati. */
+  private _stripAllGoogleEventIdsFromLocalEvents(): number {
+    try {
+      const evs = readEventsWithBackfill();
+      if (!Array.isArray(evs) || evs.length === 0) return 0;
+      let mutated = 0;
+      const stripped = evs.map((e) => {
+        if (!e || typeof e !== 'object') return e;
+        if ((e as any).googleEventId) {
+          mutated++;
+          const { googleEventId: _go, ...rest } = e as any;
+          return rest as EventDetail;
+        }
+        return e;
+      });
+      if (mutated > 0) {
+        writeEventsWithTimestamp(stripped);
+      }
+      return mutated;
+    } catch (err) {
+      console.warn('[GCal] _stripAllGoogleEventIdsFromLocalEvents catch:', err);
+      return 0;
+    }
+  }
+
+  /** 2/2 WIPE TOTALE 360° di TUTTO lo stato residuo sincronizzazione Google.
+   *  → elimina TUTTI i link, tombstones, (opzionalmente) googleEventId residui, report sync, cache lista calendari.
+   *  → GARANZIA: i DATI LOCALI PRINCIPALI (eventi, compensi, pagamenti, contratti, rubrica,
+   *    notifiche, archivio, ecc.) NON VENGONO MAI TOCCATI. Questa funzione agisce solo sui
+   *    metadati di SINCRONIZZAZIONE con Google. Lo dice anche a video nel banner verde.
+   *  @param reason Testo per log console (cosa ha causato il wipe?)
+   *  @param opts.keepTokenAuth          (default true)  = mantiene token/email/expiry (utente ancora loggato).
+   *  @param opts.keepCalendarId         (default false) = non resetta selectedCalendarId.
+   *  @param opts.stripAllGoogleEventIds (default true)  = rimuove googleEventId da TUTTI gli eventi locale.
+   *         ↳ Passare FALSE se si tratta di semplice cambio picker dove l'utente POTREBBE
+   *           tornare sullo stesso calendario in futuro (non vogliamo perdere ID validi → non vogliamo doppioni!).
+   *         ↳ Passare TRUE se si tratta di DISCONNECT, calendario MORTO, o reset completo utente.
+   */
+  private async _hardWipeAllGCalSyncState(
+    reason: string,
+    opts?: {
+      keepTokenAuth?: boolean;
+      keepCalendarId?: boolean;
+      stripAllGoogleEventIds?: boolean;
+    }
+  ): Promise<void> {
+    const keepAuth = opts?.keepTokenAuth !== false; // default: true
+    const keepCalId = opts?.keepCalendarId === true; // default: false
+    const doStripAllGoogleIds = opts?.stripAllGoogleEventIds !== false; // default: true
+    // 1. Cache calendari: invalida (prossima fetch avrà lista aggiornata)
+    this._calendarListCache = null as any;
+
+    // 2. Link Registry: svuota COMPLETAMENTE.
+    const regBefore = linkRegistryCount();
+    linkRegistryClearAll();
+
+    // 3. Tombstones: svuota COMPLETAMENTE sia Google ID che TitleDate.
+    const tombGId = tombstoneClearAllDeletedGoogleIds();
+    const tombTD = tombstoneClearAllDeletedTitleDates();
+
+    // 4. Eventi locali: (opzionale!) rimuovi googleEventId residui.
+    //    I dati PRINCIPALI dell'evento (data, titolo, status, compenso, note, ecc.)
+    //    NON VENGONO MAI TOCATI — solo il campo di link opzionale a Google.
+    let strippedN = 0;
+    if (doStripAllGoogleIds) {
+      strippedN = this._stripAllGoogleEventIdsFromLocalEvents();
+    }
+
+    // 5. Settings sync: resetta lastSyncAt, lastSyncReport, syncStartDate (riferiti al vecchio calendario!)
+    try {
+      const settings = this.ls.getGcalSettings() || {};
+      const newSettings: Partial<GcalSettings> = {
+        lastSyncAt: undefined,
+        lastSyncReport: undefined,
+        syncStartDate: undefined,
+      };
+      if (!keepCalId) {
+        newSettings.selectedCalendarId = undefined;
+        newSettings.selectedCalendarSummary = undefined;
+      }
+      if (!keepAuth) {
+        newSettings.accessToken = undefined;
+        newSettings.tokenExpiresAt = undefined;
+        newSettings.connectedEmail = undefined;
+        newSettings.scopes = undefined;
+      }
+      this.ls.patchGcalSettings(newSettings);
+    } catch {}
+
+    // 6. BehaviorSubject: allineamento UI (non lasciare dati vecchi in memoria!)
+    this._lastSyncAt$.next('');
+    this._lastSyncReport$.next({ imported: 0, updated: 0, skipped: 0, conflicts: 0 });
+    this._syncStartDate$.next('');
+    if (!keepCalId) {
+      this._selectedCalendarId$.next('');
+      this._selectedCalendarSummary$.next('');
+    }
+    if (!keepAuth) {
+      this._connectedEmail$.next('');
+      this._token = null;
+      this._tokenExpiresAt = 0;
+      this._connectionState$.next('disconnected');
+    }
+
+    // 7. Console log MOLTO VISIBILE (utente vede che il wipe è avvenuto + GARANZIA dati!)
+    const stripLine = doStripAllGoogleIds
+      ? `  • googleEventId STRIPPATI:  ${strippedN}  (solo link Google, NON i dati evento!)\n`
+      : `  • googleEventId:             ✅ MANTENUTI (non strip per prossimo ritorno)\n`;
+    console.info(
+      `\n%c==========================================================\n` +
+      `%c  🧹 WIPE STATO SINCRONIZZAZIONE GCAL  \n` +
+      `%c==========================================================\n` +
+      `%c  Motivo: ${reason}  \n` +
+      `%c  • LinkRegistry svuotati:    ${regBefore}  \n` +
+      `%c  • Tombstone Google ID:      ${tombGId}  \n` +
+      `%c  • Tombstone Data|Titolo:    ${tombTD}  \n` +
+      `%c${stripLine}` +
+      `%c  • Report sync + syncStart:  ✅ resettati  \n` +
+      `%c==========================================================\n` +
+      `%c  🛡️  I TUOI DATI LOCALI NON SONO STATI TOCCATI!  \n` +
+      `%c      Eventi, compensi, pagamenti, contratti,  \n` +
+      `%c      rubrica, notifiche, archivio → INTATTI.  \n` +
+      `%c==========================================================\n`,
+      'background:#bbf7d0;color:#052e16;font-weight:bold;padding:1px 4px;',
+      'background:#16a34a;color:#fff;font-weight:bold;padding:4px 12px;border-radius:4px;',
+      'background:#bbf7d0;color:#052e16;font-weight:bold;padding:1px 4px;',
+      'color:#334155;',
+      'color:#64748b;',
+      'color:#64748b;',
+      'color:#64748b;',
+      'color:#0ea5e9;font-weight:bold;',
+      'color:#16a34a;',
+      'background:#bbf7d0;color:#052e16;font-weight:bold;padding:1px 4px;',
+      'background:#0369a1;color:#fff;font-weight:bold;padding:4px 12px;border-radius:4px;',
+      'color:#075985;',
+      'color:#075985;',
+      'background:#bbf7d0;color:#052e16;font-weight:bold;padding:1px 4px;'
+    );
+
+    syncLogAppend('RECONCILE', 'OK', `Wipe GCal state: ${reason} (stripped=${strippedN}, registry=${regBefore}, tombs=${tombGId}+${tombTD})`);
+  }
+
+  /** Metodo PUBBLICO: Pulisci TUTTA la memoria sync Google per ricominciare da zero
+   *  (mantiene token connessione + calendario selezionato).
+   *  Da usare se l'utente ha strani effetti "date che ritornano" manualmente da pannello
+   *  Impostazioni Integrazioni. */
+  public async wipeSyncStateUser(reason = 'Utente richiesto reset sync'): Promise<void> {
+    await this._hardWipeAllGCalSyncState(reason, {
+      keepTokenAuth: true,
+      keepCalendarId: true,
+      stripAllGoogleEventIds: true,
+    });
+  }
+
   // ─── Stato privato interno ─────────────────────────────────────────────────
   private _config: { clientId: string; scopes: string[] } | null = null;
   private _gsiLoaded = false;
@@ -121,6 +387,24 @@ export class GoogleCalendarService {
   private _autoRefreshTimer: number | null = null;
   /** Preventivi per refresh loop infiniti: contatore refresh falliti consecutivi */
   private _consecutiveRefreshFails = 0;
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  🔒  GLOBAL SYNC LOCK  —  Serializza TUTTE le operazioni di sincronizzazione
+  // ═══════════════════════════════════════════════════════════════════════════
+  //
+  // Garantisce IDEMPOTENZA anche in caso di:
+  //   - click multiplo sul pulsante Sincronizza
+  //   - trigger da più componenti (Dashboard + Agenda + Profile)
+  //   - catchUpPush + syncOutgoingDelta + importGoogleEvents contemporanei
+  //   - subscribe multiple che partono in parallelo
+  //
+  // Tutte le operazioni di sync devono passare per `_acquireSyncLock(fn)`.
+  // ═══════════════════════════════════════════════════════════════════════════
+  private _syncLock: Promise<any> = Promise.resolve();
+  private _syncRunning = false;
+  private readonly _syncRunning$ = new BehaviorSubject<boolean>(false);
+  public readonly syncRunning$: Observable<boolean> = this._syncRunning$.asObservable();
+  public get syncRunningSnapshot(): boolean { return this._syncRunning$.value; }
 
   private readonly TOMBSTONE_KEY = 'mm_gcal_tombstones_deleted_ids';
   /** @deprecated Use i wrapper condivisi {tombstoneAddDeletedGoogleEventId, tombstoneHasDeletedGoogleEventId} da LS service. */
@@ -274,31 +558,109 @@ export class GoogleCalendarService {
     // All'avvio carico la configurazione e lo stato salvato
     void this._initFromStorage();
     // Registro hook globale per push automatico app -> Google dopo scritture
-    registerGlobalOutgoingSyncHandler((prev, next) => { this.syncOutgoingDelta(prev, next); });
+    registerGlobalOutgoingSyncHandler((prev, next) => {
+      // ⚠️ IMPORTANTE: Tutte le scritture delta da LS passano per il LOCK
+      // cosi' non c'e' concorrenza con sync manuale
+      void this._acquireSyncLock('delta-hook', async () => {
+        this._syncOutgoingDeltaInternal(prev, next);
+      });
+    });
 
-    // Catch-up push automatico quando la connessione diventa 'connected'
-    // (es. dopo login OAuth). Aspetta 300ms per dare tempo al token di essere
-    // salvato e al selectedCalendarId di essere caricato da LS.
+    // ════════════════════════════════════════════════════════════════════════
+    // ✅ UNICO entry-point per operazioni automatiche: runFullSync()
+    // Sostituisce 3 trigger separati che causavano concorrenza.
+    // - catch-up quando connection state passa a 'connected'
+    // - catch-up quando selectedCalendarId cambia
+    // ════════════════════════════════════════════════════════════════════════
+    let firstConnectionDone = false;
+    let firstCalendarDone = false;
+
     this._connectionState$
       .pipe(
         filter((st) => st === 'connected'),
         distinctUntilChanged(),
-        tap(() => setTimeout(() => this.catchUpPushLocalEvents(), 400))
+        tap(() => {
+          if (!firstConnectionDone) {
+            firstConnectionDone = true;
+            // ⛔ PUSH-ONLY: nessun import, solo export di eventi locali → Google
+            void this._acquireSyncLock('auto-connect', () => this._runFullSyncInternal({
+              skipReconcileIfRegistryPopulated: true,
+              skipImport: true,
+              doExport: true,
+            }));
+          } else {
+            // Riconnessione: sync leggero per assicurarsi che gli eventi senza link vengano creati
+            void this._acquireSyncLock('auto-reconnect', () => this._runFullSyncInternal({ skipImport: true, doExport: true }));
+          }
+        })
       )
       .subscribe();
 
-    // Catch-up push anche quando l'utente cambia/seleziona il calendario di destinazione:
-    // se ci sono eventi locali senza googleEventId, li creiamo subito nel nuovo calendario.
     this._selectedCalendarId$
       .pipe(
         filter((id) => !!id && this._connectionState$.value === 'connected'),
         distinctUntilChanged(),
-        tap(() => setTimeout(() => this.catchUpPushLocalEvents(), 200))
+        tap(() => {
+          if (!firstCalendarDone) {
+            firstCalendarDone = true;
+            // Il primo cambio calendario e' gia' coperto dal connectionState.
+            // Non runniamo di nuovo per evitare doppioni.
+            return;
+          }
+          // Cambio calendario DOPO la prima connessione (utente ha cambiato idea):
+          // ⛔ PUSH-ONLY: solo export (eventi locali → nuovo calendario Google), nessun import.
+          void this._acquireSyncLock('calendar-change', () => this._runFullSyncInternal({
+            doRebuildRegistry: true,
+            skipImport: true,
+            doExport: true,
+          }));
+        })
       )
       .subscribe();
   }
 
   // ─── Accessori pubblici di convenienza ─────────────────────────────────────
+
+  /** 🔒 Acquisisce il lock globale di sincronizzazione, esegue fn in modo
+   *  SERIALE, rilascia il lock anche in caso di errore.
+   *
+   *  Garantisce che NON esistano MAI 2 sincronizzazioni in parallelo.
+   *  Questo impedisce la causa #1 dei duplicati:
+   *    Sync A → CREATE, Sync B → stesso CREATE (stesso evento)
+   *
+   *  @param label Etichetta per log / diagnostica
+   *  @param fn    Funzione async da eseguire in modo esclusivo
+   */
+  private async _acquireSyncLock<T>(label: string, fn: () => Promise<T> | T): Promise<T> {
+    // Concateniamo la nuova esecuzione alla fine della coda Promise.
+    // Garanzia: l'esecuzione di fn inizia solo quando TUTTE le code
+    // precedenti sono completate (anche in caso di loro errore).
+    const prevLock = this._syncLock;
+    const nextLock = prevLock
+      .catch(() => { /* ignora errore della coda precedente */ })
+      .then(async () => {
+        if (this._syncRunning) {
+          syncLogAppend('SKIP', 'NOOP', `Lock occupato durante accodamento "${label}" — attesa turnazione.`);
+        }
+        this._syncRunning = true;
+        this._syncRunning$.next(true);
+        const t0 = Date.now();
+        try {
+          const result = await fn();
+          const dt = Date.now() - t0;
+          syncLogAppend('SKIP', 'OK', `Lock "${label}" completato in ${dt}ms`);
+          return result;
+        } catch (err) {
+          syncLogAppend('SKIP', 'FAIL', `Lock "${label}" fallito`, {}, String(err));
+          throw err;
+        } finally {
+          this._syncRunning = false;
+          this._syncRunning$.next(false);
+        }
+      });
+    this._syncLock = nextLock;
+    return nextLock;
+  }
 
   public get connectionStateSnapshot(): ConnectionState {
     return this._connectionState$.value;
@@ -581,6 +943,51 @@ export class GoogleCalendarService {
     this._tokenClient = null;
     // 4. Pulisci localStorage (token + email + scadenza)
     this._clearSessionInLs();
+    // 🆕 2026-09-23: Disconnect = WIPE PROFONDO stato sync residuo!
+    // Token + email già cancellati da _clearSessionInLs. Il wipe rimuove anche:
+    //   googleEventId residui, LinkRegistry, tombstones, report sync.
+    void this._hardWipeAllGCalSyncState('Utente Disconnetti Google Calendar', {
+      keepTokenAuth: false,
+      keepCalendarId: false,
+      stripAllGoogleEventIds: true,
+    });
+    // 🛡️ MESSAGGIO RASSICURANTE PERSISTENTE (stampato DOPO il wipe):
+    //    Non si perde MAI nulla! L'utente si disconnette solo da Google Calendar,
+    //    TUTTI i dati dell'app sono nel localStorage e sono SEMPRE disponibili.
+    setTimeout(() => {
+      console.info(
+        `\n%c==========================================================\n` +
+        `%c  🛡️  DISCONNESSIONE EFFETTUATA — NESSUNA PERDITA!  \n` +
+        `%c==========================================================\n` +
+        `%c  Google Calendar è stato disconnesso.  \n` +
+        `%c  ✅ I TUOI DATI LOCALI SONO QUI, TUTTI INTATTI:  \n` +
+        `%c     • Eventi / Concerti / Lezioni  \n` +
+        `%c     • Compensi e pagamenti  \n` +
+        `%c     • Contratti  \n` +
+        `%c     • Rubrica (contatti)  \n` +
+        `%c     • Notifiche e promemoria  \n` +
+        `%c     • Archivio storico  \n` +
+        `%c==========================================================\n` +
+        `%c  Puoi continuare ad usare Music Manager SENZA Google Calendar:  \n` +
+        `%c  aggiungi, modifica o cancella eventi — funziona TUTTO normalmente.  \n` +
+        `%c==========================================================\n`,
+        'background:#fde68a;color:#111;font-weight:bold;padding:1px 4px;',
+        'background:#d97706;color:#fff;font-weight:bold;padding:4px 12px;border-radius:4px;',
+        'background:#fde68a;color:#111;font-weight:bold;padding:1px 4px;',
+        'color:#334155;',
+        'color:#b45309;font-weight:bold;',
+        'color:#64748b;',
+        'color:#64748b;',
+        'color:#64748b;',
+        'color:#64748b;',
+        'color:#64748b;',
+        'color:#64748b;',
+        'background:#fde68a;color:#111;font-weight:bold;padding:1px 4px;',
+        'color:#92400e;font-weight:bold;',
+        'color:#92400e;',
+        'background:#fde68a;color:#111;font-weight:bold;padding:1px 4px;'
+      );
+    }, 120);
     // 5. Stato disconnected
     this._connectionState$.next('disconnected');
   }
@@ -624,6 +1031,48 @@ export class GoogleCalendarService {
   public async setSelectedCalendarId(calId: string, summary?: string): Promise<void> {
     const safeId = `${calId || ''}`.trim();
     const settings = this.ls.getGcalSettings();
+    // 🆕 2026-09-23: VALIDAZIONE PRE-SALVATAGGIO.
+    // Se siamo connessi e safeId è valorizzato, verifichiamo che il calendario
+    // esista DAVVERO in calendarList prima di accettarlo.
+    // Se non esiste → log warning MA saltiamo il salvataggio a vuoto.
+    // Altrimenti si finirebbe per pushare su un calendario morto/non autorizzato.
+    if (safeId) {
+      try {
+        const list = await this._fetchCalendarListCached();
+        if (list && list.length > 0) {
+          const found = list.find((c) => c.id === safeId);
+          if (!found) {
+            console.warn(
+              `[GCal] ⚠️ Tentativo di settaggio calendario INESISTENTE! ID = '${safeId.slice(0, 18)}...' → SKIP salvataggio.`
+            );
+            return;
+          }
+          // Allineiamo summary da lista ufficiale se quello passato non c'è
+          if (summary === undefined && found.summary) {
+            summary = found.summary;
+          }
+        }
+      } catch {
+        // Lista calendari non disponibile → accetta comunque (offline)
+      }
+    }
+    // 🆕 2026-09-23: SE stiamo CAMBIANDO davvero calendario (ID diverso dall'attuale!)
+    // → WIPE PROFONDO 360° di tutti i dati residui del calendario PRECEDENTE.
+    // Altrimenti si portano dietro googleEventId del vecchio calendario.
+    const currentId = this._selectedCalendarId$.value;
+    if (safeId && safeId !== currentId) {
+      const oldSummary = this._selectedCalendarSummary$.value || currentId.slice(0, 20);
+      const newSummary = summary || safeId.slice(0, 20);
+      console.info(`[GCal] Cambio calendario: [${oldSummary}] → [${newSummary}] — reset memoria sync (MANTENGO googleEventId = no doppioni se torni qui dopo).`);
+      await this._hardWipeAllGCalSyncState(
+        `Cambio calendario: [${oldSummary}] → [${newSummary}] (utente picker UI)`,
+        {
+          keepTokenAuth: true,
+          keepCalendarId: true,
+          stripAllGoogleEventIds: false, // ← ⭐ Chiave: non li strippiamo! Se poi torna sullo stesso calendario, gli ID sono ancora validi (nessun doppione!).
+        }
+      );
+    }
     const patch: Partial<GcalSettings> = { selectedCalendarId: safeId };
     if (summary !== undefined) patch.selectedCalendarSummary = `${summary || ''}`;
     this.ls.patchGcalSettings(patch);
@@ -636,29 +1085,47 @@ export class GoogleCalendarService {
   /**
    * Crea un evento su Google Calendar a partire da un EventDetail locale.
    * Restituisce il googleEventId da salvare sull'evento locale.
+   *
+   * 🔒 IDEMPOTENZA GARANTITA tramite ID persistenti (NON titolo+data!):
+   *    1. Se localEvent ha già `googleEventId` → SKIP (già creato)
+   *    2. Se LinkRegistry conosce già questo localId → SKIP
+   *    3. Se LinkRegistry conosce già un evento locale con lo stesso Google ID
+   *       che stiamo per creare → UNIQUE violation (non dovrebbe mai succedere
+   *       perché il Google ID è generato da Google solo dopo il POST).
+   *
+   * Il vecchio fuzzy matching `_findExistingOnGoogleByTitleDate` è stato RIMOSSO
+   * dalla path standard perché causava associazioni sbagliate (2 eventi con
+   * stesso titolo stesso giorno = 2 eventi DIVERSI).
+   * Use `runIdempotentReconciliationOnce()` per ricollegare eventi esistenti.
    */
   public async createGoogleEvent(local: EventDetail): Promise<string> {
     const { token, calendarId } = await this._ensureContext();
     if (!token || !calendarId) return '';
 
-    // ⭐ FIX ANTI-DUPLICATI #1: PRIMA di creare un evento NUOVO su Google,
-    // facciamo una ricerca sul calendario di quel giorno per lo STESSO TITOLO.
-    // Se troviamo un evento già esistente → usiamo QUELL'ID invece di crearne
-    // uno nuovo. Questo impedisce il ciclo 1→2→4→8 di duplicati esponenziali.
-    try {
-      const preExistingGoogleId = await this._findExistingOnGoogleByTitleDate(
-        token, calendarId, local.title || '', local.date || '', local.timeStart
-      );
-      if (preExistingGoogleId) {
-        console.info(
-          `%c[GCal create] 🔎 Trovato evento già ESISTENTE su Google per "${local.title}" (${local.date}) → ` +
-          `riuso googleId=${preExistingGoogleId.slice(0, 12)}... invece di POST duplicato.`,
-          'background:#047857;color:#fff;padding:2px 8px;border-radius:4px;'
-        );
-        return preExistingGoogleId;
-      }
-    } catch (lookupErr) {
-      console.warn('[GCal create] lookup preventivo fallito (procedo con POST):', lookupErr);
+    // ════════════════════════════════════════════════════════════════════════
+    // ✅ CHECK IDEMPOTENZA A 3 LIVELLI (solo ID persistenti — MAI titolo+data)
+    // ════════════════════════════════════════════════════════════════════════
+    // 1) Evento locale ha già un googleEventId → era già stato creato prima!
+    if (local.googleEventId) {
+      syncLogAppend('CREATE', 'NOOP', `SKIP: evento locale ha gia' googleEventId=${local.googleEventId.slice(0, 12)}...`,
+        { localId: local.id, googleId: local.googleEventId });
+      return local.googleEventId;
+    }
+    // 2) Link Registry ha già questo localId linkato → ricaviamo e riusiamo ID
+    const linkByLocal = linkRegistryGetByLocal(local.id);
+    if (linkByLocal && linkByLocal.state === 'LINKED') {
+      syncLogAppend('CREATE', 'NOOP', `SKIP: entry LinkRegistry presente (stato LINKED) → riuso googleId=${linkByLocal.googleEventId.slice(0, 12)}...`,
+        { localId: local.id, googleId: linkByLocal.googleEventId });
+      // Ripristiniamo anche il campo googleEventId sull'evento locale in caso
+      // fosse stato perso (es. reset / migrazione). Prossimo write lo consolida.
+      this._patchLocalGoogleId(local.id, linkByLocal.googleEventId, { skipRefresh: true });
+      return linkByLocal.googleEventId;
+    }
+    // 3) Se Link Registry ha entry ma in stato REMOTELY_DELETED o LOCALLY_DELETED → NON ricreiamo!
+    if (linkByLocal && (linkByLocal.state === 'REMOTELY_DELETED' || linkByLocal.state === 'LOCALLY_DELETED')) {
+      syncLogAppend('CREATE', 'NOOP', `SKIP: LinkRegistry stato=${linkByLocal.state} → NON ricreo evento cancellato.`,
+        { localId: local.id, googleId: linkByLocal.googleEventId });
+      return '';
     }
 
     const payload = this._toGoogleEvent(local);
@@ -675,16 +1142,48 @@ export class GoogleCalendarService {
         },
         `createEvent "${local.title || '(senza titolo)'}"`
       );
-      if (resp.status === 401) { return ''; }
+      if (resp.status === 401) {
+        syncLogAppend('CREATE', 'FAIL', `401 Unauthorized — token non valido.`,
+          { localId: local.id });
+        return '';
+      }
       if (!resp.ok) {
         const text = await resp.text().catch(() => '');
         console.error(`[GCal] createEvent HTTP ${resp.status}:`, text);
+        syncLogAppend('CREATE', 'FAIL', `HTTP ${resp.status}`,
+          { localId: local.id }, text.slice(0, 200));
+        linkRegistryUpsert(local.id, '__CREATE_FAILED__', calendarId, { state: 'EXPORT_FAILED', lastError: `HTTP ${resp.status}` });
         return '';
       }
       const json = await resp.json();
-      return `${json?.id || ''}`;
+      const gId = `${json?.id || ''}`;
+      if (!gId) {
+        syncLogAppend('CREATE', 'FAIL', `Google non ha restituito id evento (body vuoto?)`,
+          { localId: local.id });
+        return '';
+      }
+
+      // ✅ POST OK — Salviamo associazione STABILE in 2 posti:
+      //    a) Link Registry (fonte di verità)
+      //    b) campo `googleEventId` sull'evento locale stesso
+      const regOk = linkRegistryUpsert(local.id, gId, calendarId, { state: 'LINKED' });
+      if (!regOk) {
+        syncLogAppend('CREATE', 'FAIL', `UNIQUE violation upsert LinkRegistry (googleId già assegnato a un altro evento locale!)`,
+          { localId: local.id, googleId: gId });
+        // Non cancelliamo il POST perche' Google ce l'ha. Semplicemente
+        // l'evento locale NON riceve l'associazione (evita doppi link).
+        return '';
+      }
+      this._patchLocalGoogleId(local.id, gId, { skipRefresh: true });
+      syncLogAppend('CREATE', 'OK', `POST Google OK → evento creato.`,
+        { localId: local.id, googleId: gId });
+      return gId;
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error('[GCal] createEvent fallito (dopo retry):', err);
+      syncLogAppend('CREATE', 'FAIL', `Eccezione catch: ${msg.slice(0,160)}`,
+        { localId: local.id }, msg);
+      linkRegistryUpsert(local.id, '__CREATE_FAILED__', calendarId, { state: 'EXPORT_FAILED', lastError: msg });
       return '';
     }
   }
@@ -765,7 +1264,11 @@ export class GoogleCalendarService {
 
   public async updateGoogleEvent(local: EventDetail): Promise<void> {
     const gId = local.googleEventId;
-    if (!gId) return;
+    if (!gId) {
+      syncLogAppend('UPDATE', 'NOOP', `SKIP: evento locale NON ha googleEventId — niente da aggiornare.`,
+        { localId: local.id });
+      return;
+    }
     const { token, calendarId } = await this._ensureContext();
     if (!token || !calendarId) return;
 
@@ -783,32 +1286,66 @@ export class GoogleCalendarService {
         },
         `updateEvent "${local.title || '(no title)'}" (${gId.slice(0, 12)}...)`
       );
-      if (resp.status === 401) { return; }
+      if (resp.status === 401) {
+        syncLogAppend('UPDATE', 'FAIL', `401 Unauthorized — token non valido.`,
+          { localId: local.id, googleId: gId });
+        return;
+      }
       if (resp.status === 404 || resp.status === 410) {
-        console.warn('[GCal] updateEvent evento non trovato (404/410) — verrà ricreato al prossimo push:', gId);
+        // ═══════════════════════════════════════════════════════════════════
+        // ✅ POLITICA: Evento Google non esiste più — SEGNARE come REMOTELY_DELETED
+        // E rimuovere googleEventId dall'evento locale → NON LO RICREIAMO!
+        // (Causa #3 dei duplicati: 404 → ricreazione automatica)
+        // ═══════════════════════════════════════════════════════════════════
+        console.warn(
+          `%c[GCal update] ⚠️ 404/410 → ${gId.slice(0, 12)}... marcato REMOTELY_DELETED. ` +
+          `L'evento locale (id=${local.id}) non ricevera' piu' push finche' non si reimposta manualmente.`,
+          'background:#f59e0b;color:#000;padding:2px 8px;border-radius:4px;'
+        );
+        linkRegistrySetState(gId, 'REMOTELY_DELETED', `HTTP ${resp.status} su UPDATE`);
+        this._patchLocalGoogleId(local.id, null);
+        syncLogAppend('UPDATE', 'NOOP', `Google risponde 404/410 → marcato REMOTELY_DELETED, googleEventId rimosso dal locale.`,
+          { localId: local.id, googleId: gId });
         return;
       }
       if (!resp.ok) {
         const text = await resp.text().catch(() => '');
         console.error(`[GCal] updateEvent HTTP ${resp.status} DOPO 3 RETRY:`, text);
+        syncLogAppend('UPDATE', 'FAIL', `HTTP ${resp.status} DOPO RETRY.`,
+          { localId: local.id, googleId: gId }, text.slice(0, 200));
+        linkRegistryUpsert(local.id, gId, calendarId, { state: 'EXPORT_FAILED', lastError: `HTTP ${resp.status} UPDATE` });
+        return;
       }
+      syncLogAppend('UPDATE', 'OK', `PUT Google OK → evento aggiornato.`,
+        { localId: local.id, googleId: gId });
+      // Aggiorno last_synced_at nel registry
+      linkRegistryUpsert(local.id, gId, calendarId, { state: 'LINKED' });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error('[GCal] updateEvent fallito (dopo retry):', err);
+      syncLogAppend('UPDATE', 'FAIL', `Eccezione: ${msg.slice(0, 160)}`,
+        { localId: local.id, googleId: gId }, msg);
+      linkRegistryUpsert(local.id, gId, calendarId, { state: 'EXPORT_FAILED', lastError: msg });
     }
   }
 
   public async deleteGoogleEvent(local: EventDetail): Promise<void> {
     const gId = local.googleEventId;
-    if (!gId) return;
+    if (!gId) {
+      syncLogAppend('DELETE', 'NOOP', `SKIP: evento locale NON ha googleEventId — niente da eliminare su Google.`,
+        { localId: local.id });
+      return;
+    }
     // ══════════════════════════════════════════════════════════════════════
-    // 🧟  AGGIUNGI SEMPRE AL TOMBSTONE — PRIMA ANCORA DI FARE LA DELETE!
-    // Anche se:
-    //  (a) DELETE fallirà per 403 rateLimit / offline / rete
-    //  (b) DELETE è skippata per il cutoff syncOutgoingDelta
-    //  (c) DELETE restituisce qualsiasi errore
-    // L'utente ha CANCELLATO VOLUTAMENTE in locale: NON DEVE RIAPPARIRE MAI.
+    // 🧟  MARK LOCALLY_DELETED + TOMBSTONE  — PRIMA ANCORA DELLA DELETE HTTP!
+    // Questa è la nostra POLITICA DEFINITIVA di cancellazione:
+    //   - Tombstone: impedisce a importGoogleEvents di ricrearlo
+    //   - LinkRegistry LOCALLY_DELETED: impedisce a createGoogleEvent di POSTare un duplicato
     // ══════════════════════════════════════════════════════════════════════
     this._tombstoneAdd(gId);
+    linkRegistrySetState(gId, 'LOCALLY_DELETED', `Cancellazione utente da app. Title="${local.title}"`);
+    syncLogAppend('DELETE', 'OK', `🧟 Tombstone + LOCALLY_DELETED mark eseguiti PRIMA della HTTP DELETE.`,
+      { localId: local.id, googleId: gId });
 
     const { token, calendarId } = await this._ensureContext();
     if (!token || !calendarId) return;
@@ -821,21 +1358,33 @@ export class GoogleCalendarService {
         },
         `deleteEvent "${local.title || '(no title)'}" (${gId.slice(0, 12)}...)`
       );
-      if (resp.status === 401) { return; }
+      if (resp.status === 401) {
+        syncLogAppend('DELETE', 'FAIL', `401 Unauthorized.`, { localId: local.id, googleId: gId });
+        return;
+      }
       if (resp.status === 404 || resp.status === 410) {
-        return; // già cancellato su Google: OK
+        // già cancellato su Google: OK
+        syncLogAppend('DELETE', 'OK', `404/410 → evento Google già cancellato. Tombstone già presente.`,
+          { localId: local.id, googleId: gId });
+        return;
       }
       if (!resp.ok) {
         const text = await resp.text().catch(() => '');
         console.error(`[GCal] deleteEvent HTTP ${resp.status} DOPO 3 RETRY:`, text,
-          '→ Ma è già marcato tombstone, non tornerà in app. ✅');
-        // Non throware: è sufficiente che il tombstone ci sia!
+          '→ Ma tombstone + LOCALLY_DELETED già impostati ✅');
+        syncLogAppend('DELETE', 'FAIL', `HTTP ${resp.status} dopo retry — tuttavia e' GIA' marcato NON ricreabile.`,
+          { localId: local.id, googleId: gId }, text.slice(0, 200));
+        // Non throware: politica applicata (LOCALLY_DELETED + tombstone)
+        return;
       }
+      syncLogAppend('DELETE', 'OK', `HTTP DELETE Google completata.`,
+        { localId: local.id, googleId: gId });
     } catch (err) {
-      // Offline, DNS error... l'evento rimarrà su Google ma il TOMBSTONE già settato
-      // impedirà la ri-importazione la prossima volta che torniamo online.
-      console.warn(`[GCal] deleteEvent fallito rete/dopo retry:`, String(err),
-        '→ ID già marcato come 🧟tombstone, non ritornerà in app. ✅');
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[GCal] deleteEvent fallito rete/dopo retry:`, msg,
+        '→ ID già marcato 🧟tombstone + LOCALLY_DELETED ✅');
+      syncLogAppend('DELETE', 'FAIL', `Eccezione: ${msg.slice(0, 160)} — tuttavia e' GIA' marcato NON ricreabile.`,
+        { localId: local.id, googleId: gId }, msg);
     }
   }
 
@@ -1002,255 +1551,26 @@ export class GoogleCalendarService {
   }
 
   /**
-   * Importa eventi da Google Calendar → locale applicando Last-Write-Wins.
-   * Vince la modifica più recente (local.updatedAt vs google.updated).
-   * Campi extra (type, status, fee, band, compensoType) NON vengono MAI
-   * sovrascritti dall'import per gli eventi già presenti.
+   * ⛔ POLITICA PUSH-ONLY (disabilitata import Google → App, 2026-09-22)
+   *
+   * Da oggi la sincronizzazione è UNIDIREZIONALE:
+   *   ✅ SCRITTURA: App → Google Calendar (sempre attiva)
+   *   ❌ LETTURA: Google Calendar → App (DISABILITATA — inserisci eventi manualmente)
+   *
+   * Motivo: problemi di sincronizzazione e duplicati durante il pull inverso.
+   * L'utente preferisce inserire gli eventi creati su Google a mano nell'app.
    */
-  public async importGoogleEvents(opts?: { since?: Date }): Promise<SyncReport> {
-    const report: SyncReport = { imported: 0, updated: 0, skipped: 0, conflicts: 0 };
-    const { token, calendarId } = await this._ensureContext();
-    if (!token || !calendarId) return report;
+  public readonly PUSH_ONLY_MODE = true;
 
-    try {
-      const params = new URLSearchParams({
-        maxResults: '2500',
-        singleEvents: 'true',
-        orderBy: 'updated',
-        showDeleted: 'false',
-      });
-      if (opts?.since) {
-        params.set('updatedMin', opts.since.toISOString());
-      } else {
-        // Di default importa a partire da 2 anni fa per non sovraccaricare
-        const d = new Date();
-        d.setFullYear(d.getFullYear() - 2);
-        params.set('timeMin', d.toISOString());
-      }
-
-      const url = `${this.GOOGLE_API_BASE}/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params.toString()}`;
-      const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (resp.status === 401) { this._onUnauthorized(); return report; }
-      if (!resp.ok) {
-        const text = await resp.text().catch(() => '');
-        console.error(`[GCal] import HTTP ${resp.status}:`, text);
-        return report;
-      }
-      const json = await resp.json();
-      const items: GoogleEvent[] = Array.isArray(json?.items) ? json.items : [];
-
-      // --- Debug sampling: primi 5 eventi Google (console DevTools) per capire parsing date ---
-      if (items.length) {
-        console.groupCollapsed('[GCal] Sample primi 5 eventi Google → parsing date verification');
-        items.slice(0, 5).forEach((gEv, i) => {
-          const parsed = this._parseGoogleDateTime(gEv.start, gEv.end);
-          console.info(`   #${i + 1}`,
-            'title:', gEv.summary || '(senza titolo)',
-            '| g.start:', gEv.start,
-            '| g.end:', gEv.end,
-            '| PARSED → date:', parsed.date, 'timeStart:', parsed.timeStart || '(all day)', 'timeEnd:', parsed.timeEnd);
-        });
-        console.groupEnd();
-      }
-
-      const local = readEventsWithBackfill();
-      const byGoogleId = new Map<string, EventDetail>();
-      local.forEach((ev) => {
-        if (ev.googleEventId) byGoogleId.set(ev.googleEventId, ev);
-      });
-      const localIdx = new Map<string, EventDetail>();
-      local.forEach((ev) => localIdx.set(ev.id, ev));
-
-      // ⭐ DATA DI INIZIO SINCRO: la stampiamo in console come info
-      const syncCutoff = this.syncStartDateSnapshot;
-      let nSkippedCutoff = 0;
-      console.info(
-        `%c[GCal] ⭐ DATA INIZIO SINCRO (cutoff): ${syncCutoff} — ` +
-        `Eventi Google con data < ${syncCutoff} verranno SKIPPATI.`,
-        'background:#1e40af;color:#fff;padding:3px 10px;border-radius:4px;font-weight:bold;'
-      );
-
-      // Contatori diagnostici distribuzione match (console DevTools)
-      const diag = { nMatchGoogleId: 0, nFuzzy: 0, nNewEvent: 0, nCancelled: 0, nNoId: 0,
-        nTombstonedId: 0, nTombstonedTD: 0, nIntraLoopDedup: 0 };
-
-      // ⭐ FIX ANTI-DUPLICATI #3: Set degli eventi locali GIA' "consumati" (linkati
-      // a un evento Google nel ciclo attuale) — evitiamo che 8 eventi Google identici
-      // vengano fuzzy-match-ati TUTTI sullo STESSO evento locale #1 (causa del
-      // ciclo 1→2→4→8 duplicati).
-      const consumedLocalIds = new Set<string>();
-      local.forEach(ev => { if (ev.googleEventId) consumedLocalIds.add(ev.id); });
-      // 🆕 Chiavi dedup COMPLETE (data|norm_title|type) GIA' processate in QUESTO loop.
-      //     ✅ STESSA chiave usata in analyzeDuplicateStats / runMigration_DeduplicateEvents.
-      const seenDedupKeys = new Set<string>();
-      local.forEach(ev => {
-        const k = eventFullDedupKey(ev.date, ev.title, ev.type);
-        if (k) seenDedupKeys.add(k);
-      });
-
-      const now = new Date().toISOString();
-      for (const gEv of items) {
-        if (!gEv.id) { diag.nNoId++; report.skipped++; continue; }
-        if (gEv.status === 'cancelled') { diag.nCancelled++; report.skipped++; continue; }
-
-        if (tombstoneHasDeletedGoogleEventId(gEv.id)) {
-          diag.nTombstonedId++;
-          report.skipped++;
-          continue;
-        }
-
-        const parsedDate = this._parseGoogleDateTime(gEv.start, gEv.end);
-        if (!this.isEventWithinSyncWindow(parsedDate.date)) {
-          nSkippedCutoff++;
-          continue;
-        }
-
-        // 🧮 Calcola TYPE subito (STESSA regola _fromGoogleEvent!)
-        const gTitle = gEv.summary ?? '';
-        const gTypeGuess = this._guessEventType(gTitle);
-        const gKeyTD = eventDateTitleDedupKey(parsedDate.date, gTitle);
-        const gKeyFull = eventFullDedupKey(parsedDate.date, gTitle, gTypeGuess);
-
-        // 🧟 TOMBSTONE composito cross-match: SIA chiave semplice SIA con type
-        if (tombstoneHasDeletedTitleDate(parsedDate.date, gTitle, gTypeGuess)) {
-          diag.nTombstonedTD++;
-          report.skipped++;
-          continue;
-        }
-        // 💣 BARRIERA INTRA-LOOP 3 parti COMPLETA CON TYPE:
-        if ((gKeyFull && seenDedupKeys.has(gKeyFull)) ||
-            (gKeyTD && seenDedupKeys.has(gKeyTD))) {
-          diag.nIntraLoopDedup++;
-          report.skipped++;
-          continue;
-        }
-        if (gKeyFull) seenDedupKeys.add(gKeyFull);
-        if (gKeyTD) seenDedupKeys.add(gKeyTD);
-
-        const googleTs = gEv.updated ?? now;
-        const existing = byGoogleId.get(gEv.id);
-
-        if (existing) {
-          diag.nMatchGoogleId++;
-          const localTs = existing.updatedAt || existing.createdAt || now;
-          if (googleTs > localTs) {
-            const merged = this._mergeBaseFields(existing, gEv);
-            merged.updatedAt = now;
-            localIdx.set(merged.id, merged);
-            byGoogleId.set(gEv.id, merged);
-            consumedLocalIds.add(merged.id); // Segna come preso
-            report.updated++;
-          } else {
-            consumedLocalIds.add(existing.id);
-            report.skipped++;
-          }
-        } else {
-          const nuovo = this._fromGoogleEvent(gEv, now);
-          // 🟡 IMPORTANTE FIX DEDUP ORIZZONTALE: workingLocal include ANCHE
-          //    tutti gli eventi creati in precedenza nello STESSO ciclo import
-          //    (altrimenti local[] = array iniziale, non vede i nuovi creati
-          //    → lo stesso fuzzy-match non trova "cugini" creati 3 righe prima!)
-          const workingLocal = Array.from(localIdx.values());
-          const dup = this._findFuzzyMatch(workingLocal, nuovo, consumedLocalIds);
-          if (dup) {
-            diag.nFuzzy++;
-            consumedLocalIds.add(dup.id); // IMPORTANTE: marca come PRESO adesso!
-            const localTs = dup.updatedAt || dup.createdAt || now;
-            if (googleTs > localTs) {
-              const merged = this._mergeBaseFields(dup, gEv);
-              merged.googleEventId = gEv.id;
-              merged.updatedAt = now;
-              localIdx.set(merged.id, merged);
-              byGoogleId.set(gEv.id, merged);
-              report.updated++;
-            } else {
-                // locale vince — ma dobbiamo salvare il googleEventId cmq!
-                const toSave = localIdx.get(dup.id) || dup;
-                toSave.googleEventId = gEv.id;
-                localIdx.set(dup.id, toSave);
-                byGoogleId.set(gEv.id, toSave);
-                report.updated++;
-            }
-          } else {
-            diag.nNewEvent++;
-            localIdx.set(nuovo.id, nuovo);
-            byGoogleId.set(gEv.id, nuovo);
-            consumedLocalIds.add(nuovo.id); // Anche gli importati nuovi sono presi
-            report.imported++;
-          }
-        }
-      }
-
-      // ══════════════════════════════════════════════════════════════════════
-      // 🛡️  DEDUP FINALE DI FINE CICLO (double safety net)
-      //     Elimina copie duplicate per:
-      //     (A) STESSO googleEventId (importazione ripetuta)
-      //     (B) STESSA chiave COMPLETA eventFullDedupKey = data|title_norm|type
-      //         ✅ STESSA di analyze/run dedup locale.
-      // ══════════════════════════════════════════════════════════════════════
-      const finalSeenGIds = new Map<string, string>();
-      const finalSeenFullKeys = new Map<string, string>();
-      const survivors: EventDetail[] = [];
-      let dedupFinalGId = 0;
-      let dedupFinalFullTD = 0;
-      for (const ev of Array.from(localIdx.values())) {
-        if (ev.googleEventId) {
-          if (finalSeenGIds.has(ev.googleEventId)) { dedupFinalGId++; continue; }
-          finalSeenGIds.set(ev.googleEventId, ev.id);
-        }
-        const fullK = eventFullDedupKey(ev.date, ev.title, ev.type);
-        if (fullK) {
-          if (finalSeenFullKeys.has(fullK)) { dedupFinalFullTD++; continue; }
-          finalSeenFullKeys.set(fullK, ev.id);
-        }
-        survivors.push(ev);
-      }
-      localIdx.clear();
-      survivors.forEach(e => localIdx.set(e.id, e));
-
-      // Persisto e aggiorno stato + notifico viste
-      const tutti = Array.from(localIdx.values());
-      writeEventsWithTimestamp(tutti);
-
-      // Stampa diagnostica: quanti eventi matchano in modo esatto / fuzzy / nuovi
-      console.info('[GCal] Diagnostica distribuzione match:',
-        `match-per-google-id=${diag.nMatchGoogleId} (già linkati 1:1)`,
-        `| fuzzy-match-associazione=${diag.nFuzzy}`,
-        `| eventi-nuovi-da-google=${diag.nNewEvent}`,
-        `| cancellati-google=${diag.nCancelled}`,
-        `| senza-id=${diag.nNoId}`,
-        `| 🧟SKIP-tomb-gId=${diag.nTombstonedId}`,
-        `🧟SKIP-tomb-date/title+type=${diag.nTombstonedTD}`,
-        `| 💣anti-dup-intra-loop=${diag.nIntraLoopDedup}`,
-        `| dedup-finale-gId=${dedupFinalGId} fullTD=${dedupFinalFullTD}`,
-        `| in-locale-con-googleEventId=${byGoogleId.size}/${tutti.length}`);
-
-      const nowStamp = new Date().toISOString();
-      this.ls.patchGcalSettings({ lastSyncAt: nowStamp, lastSyncReport: report });
-      this._lastSyncAt$.next(nowStamp);
-      this._lastSyncReport$.next(report);
-      this._eventsChanged$.next(); // ★ trigger reload Dashboard/Agenda
-
-      // ★ SYNC BIDIREZIONALE COMPLETO in 1 click: dopo aver importato da Google
-      // (Google→App), creiamo in Google tutti gli eventi locali ancora senza googleEventId
-      // (App→Google): così l'utente non deve fare 2 operazioni separate!
-      setTimeout(() => this.catchUpPushLocalEvents(), 600);
-
-      // Log debug dettagliato per aiutare a diagnosticare (console DevTools)
-      console.info('[GCal] importGoogleEvents completato →',
-        `importati=${report.imported}`,
-        `aggiornati=${report.updated}`,
-        `saltati=${report.skipped}`,
-        `conflitti=${report.conflicts}`,
-        `googleTotali=${items.length}`,
-        `SKIP_cutoff_<${syncCutoff}=${nSkippedCutoff}  🚫(non importati per data inizio sincro)`,
-        `localeTotali=${tutti.length}`);
-
-      return report;
-    } catch (err) {
-      console.error('[GCal] importGoogleEvents fallito:', err);
-      return report;
-    }
+  /**
+   * @deprecated Import da Google Calendar → App DISABILITATO in modalità push-only.
+   * Ritorna report vuoto, nessuna chiamata API remota, nessuna modifica locale.
+   */
+  public async importGoogleEvents(_opts?: { since?: Date }): Promise<SyncReport> {
+    const empty: SyncReport = { imported: 0, updated: 0, skipped: 0, conflicts: 0 };
+    console.info(`%c[GCal] ⛔ IMPORT Google → App DISABILITATO (push-only mode). Nessun evento importato.`,
+      'background:#fbbf24;color:#111;padding:4px 10px;border-radius:4px;font-weight:bold;');
+    return empty;
   }
 
   // ─── Token lifecycle ───────────────────────────────────────────────────────
@@ -1315,6 +1635,9 @@ export class GoogleCalendarService {
       this._scheduleAutoRefresh(this._tokenExpiresAt);
       console.info('[GCal] sessione Google ripristinata da localStorage! ' +
         `scade tra ${Math.round((savedExpiresAt - Date.now()) / 60_000)} min · ${settings.connectedEmail || ''}`);
+      // 🆕 2026-09-23: VALIDA CALENDARIO SELEZIONATO SUBITO DOPO IL RESTORE!
+      //    → se l'utente ha cancellato il calendario durante offline/F5 → auto-reset.
+      void this._validateSelectedCalendarOrRepair();
     } else if (savedToken) {
       // Token salvato ma scaduto da meno di 7 giorni → tentiamo REFRESH
       // silenzioso (non serve riaprire popup se la sessione Google in Chrome c'è!)
@@ -1624,13 +1947,24 @@ export class GoogleCalendarService {
     }
   }
 
-  /** Assicura che token e calendario siano pronti prima di una CRUD. */
+  /** Assicura che token e calendario siano pronti prima di una CRUD.
+   *  🆕 2026-09-23: inoltre VALIDA CHE IL CALENDARIO SELEZIONATO ESISTA ANCORA!
+   *     → se è stato eliminato da Google: auto-ripara a primary PRIMA di procedere.
+   *     Blocca in modo GARANTITO chiamate API a /calendars/<MORTO_ID>/events
+   *     che inquinavano i risultati con date di un calendario che non c'era più. */
   private async _ensureContext(): Promise<{ token: string | null; calendarId: string | null }> {
     if (!this._config) {
       try { await this.loadConfig(); } catch {}
       if (!this._config) return { token: null, calendarId: null };
     }
     const token = await this.resolveToken();
+    if (!token) return { token: null, calendarId: null };
+    // 🛡️ Ultima barriera PRIMA di QUALSIASI chiamata API:
+    //    se il calendario non esiste più → repair auto (cambia id in memory)
+    //    e a quel punto _selectedCalendarId$ è già riaggiornato con quello buono.
+    //    Fire-and-forget, non blocciamo per un repair ma la validazione aggiorna
+    //    in cache BehaviorSubject — quindi prossima riga .value è già corretto!
+    try { await this._validateSelectedCalendarOrRepair(); } catch { /* ignora */ }
     const calendarId = this._selectedCalendarId$.value || null;
     return { token, calendarId };
   }
@@ -1674,13 +2008,15 @@ export class GoogleCalendarService {
     }
 
     // 🎭 Teatro / Locale
-    if (fmt.includeVenue && e.venue?.trim()) {
-      lines.push(`🎭 ${e.venue.trim()}`);
+    const venueTxt = `${e.venue || ''}`.trim();
+    if (fmt.includeVenue && venueTxt) {
+      lines.push(`🎭 ${venueTxt}`);
     }
 
     // 📍 Indirizzo
-    if (fmt.includeAddress && e.address?.trim()) {
-      lines.push(`📍 ${e.address.trim()}`);
+    const addrTxt = `${e.address || ''}`.trim();
+    if (fmt.includeAddress && addrTxt) {
+      lines.push(`📍 ${addrTxt}`);
     }
 
     // 🎶 Tipo evento + Stato
@@ -1733,9 +2069,10 @@ export class GoogleCalendarService {
     }
 
     // 📝 Note libere evento
-    if (fmt.includeNotes && e.notes?.trim()) {
+    const notesTxt = `${e.notes || ''}`.trim();
+    if (fmt.includeNotes && notesTxt) {
       lines.push('');
-      lines.push(`📝 Note: ${e.notes.trim()}`);
+      lines.push(`📝 Note: ${notesTxt}`);
     }
 
     // 🎵 Footer Musicista Manager (default off)
@@ -1994,212 +2331,271 @@ export class GoogleCalendarService {
    * scrittura centralizzata eventi locale (se handler è stato registrato nel
    * constructor del servizio).
    */
+  /**
+   * Wrapper pubblico — tutti i delta hook di writeEventsWithTimestamp passano di qui.
+   * ACQUISISCE IL LOCK (serializza).
+   */
   public syncOutgoingDelta(prev: EventDetail[], next: EventDetail[]): void {
-    if (this._connectionState$.value !== 'connected') {
-      console.info('[GCal push] SKIP (stato non connesso):', this._connectionState$.value);
-      return;
-    }
+    void this._acquireSyncLock('sync-delta', () => this._syncOutgoingDeltaInternal(prev, next));
+  }
+
+  /**
+   * Wrapper pubblico — entry point UI "Cattura eventi locali mancanti".
+   * Acquisisce lock in automatico.
+   */
+  public catchUpPushLocalEvents(): void {
+    void this._acquireSyncLock('catch-up', () => this._exportPendingEventsInternal());
+  }
+
+  /**
+   * ⭐ Entry point UNICO per la sincronizzazione BIDIREZIONALE COMPLETA.
+   * Ordine GARANTITO:
+   *   FASE 1) Rebuild Link Registry (migrazione backward compat)
+   *   FASE 2) Import Google → App (Last-Write-Wins, per ID + Link Registry)
+   *   FASE 3) Export App → Google (sequenziale, per ID + Link Registry)
+   *
+   * ⚠️ Questa funzione acquisisce LOCK GLOBALE:
+   *    - se una sync è in corso → aspetta la fine
+   *    - non può mai esserci concorrenza
+   *
+   * @param opts.forceReconcile  se true, alla prima chiamata esegue anche
+   *                             la riconciliazione fuzzy per collegare eventi
+   *                             locali creati PRIMA dell'introduzione di Link
+   *                             Registry (chiamare solo una volta per setup).
+   */
+  public runFullSync(opts?: { forceReconcile?: boolean; skipImport?: boolean }): Promise<SyncReport> {
+    // ⛔ POLITICA PUSH-ONLY GLOBALE: ignora skipImport=false passato da esterno.
+    // Nessun import Google → App verrà MAI più eseguito.
+    return this._acquireSyncLock('full-sync-ui', () => this._runFullSyncInternal({
+      doRebuildRegistry: true,
+      skipReconcileIfRegistryPopulated: !opts?.forceReconcile,
+      skipImport: true,
+      doExport: true,
+    }));
+  }
+
+  /**
+   * ⚠️ RICONCILIAZIONE UNA-TANTUM.
+   *
+   * Collega eventi locali SENZA googleEventId a eventi Google già ESISTENTI
+   * (duplicati del passato che si sono accumulati).
+   *
+   * Usa fuzzy matching su titolo+data, MA:
+   *   - viene chiamata SOLO MANUALMENTE / una volta per setup
+   *   - non viene usata nel flusso standard di CREATE / IMPORT
+   *   - i link creati sono permanenti nel Link Registry
+   *
+   * Dopo questa chiamata, tutte le successive sync idempotenti non useranno
+   * piu' fuzzy matching ma solo ID persistenti.
+   */
+  /**
+   * ⛔ POLITICA PUSH-ONLY (2026-09-22): riconciliazione fuzzy DISABILITATA.
+   * Non viene più letto nulla dal calendario Google remoto.
+   * Ritorna sempre {linked:0, skipped:0}, nessuna chiamata API.
+   */
+  public async runIdempotentReconciliationOnce(): Promise<{ linked: number; skipped: number }> {
+    console.info(`%c[GCal] ⛔ Riconciliazione fuzzy DISABILITATA (push-only mode). Nessun collegamento eventi Google.`,
+      'background:#fbbf24;color:#111;padding:4px 10px;border-radius:4px;font-weight:bold;');
+    return { linked: 0, skipped: 0 };
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // METODI INTERNI IDEMPOTENTI (serializzati tramite lock)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  /**
+   * ✅ Loop SEQUNZIALE di sync bidirezionale completo.
+   * Chiamato DENTRO il lock → NON c'è concorrenza possibile.
+   */
+  private async _runFullSyncInternal(opts?: {
+    doRebuildRegistry?: boolean;
+    skipReconcileIfRegistryPopulated?: boolean;
+    skipImport?: boolean;
+    doExport?: boolean;
+  }): Promise<SyncReport> {
+    // ⛔ POLITICA PUSH-ONLY GLOBALE: sovrascrivo SEMPRE a true — nessun pull da Google.
+    opts = opts ?? {};
+    opts.skipImport = true;
+
     const calendarId = this._selectedCalendarId$.value;
-    if (!calendarId) {
-      console.warn('[GCal push] SKIP: nessun calendario selezionato! Seleziona un calendario di destinazione nella scheda Profilo.');
-      return;
+    if (calendarId && opts?.doRebuildRegistry) {
+      const locals = readEventsWithBackfill();
+      linkRegistryRebuildFromExistingEvents(locals, calendarId);
     }
 
-    try {
-      // ⭐ DATA DI INIZIO SINCRO (cutoff) — usiamo anche questa nei filtri.
-      const syncCutoff = this.syncStartDateSnapshot;
-      const prevMap = new Map<string, EventDetail>();
-      for (const e of prev) prevMap.set(e.id, e);
-      const nextMap = new Map<string, EventDetail>();
-      for (const e of next) nextMap.set(e.id, e);
+    // ⛔ PUSH-ONLY: riconciliazione fuzzy DISABILITATA (non leggiamo Google)
+    // (blocco skipReconcileIfRegistryPopulated disattivato)
 
-      let nDel = 0, nCre = 0, nUpd = 0, nCutSkip = 0;
+    let report: SyncReport = { imported: 0, updated: 0, skipped: 0, conflicts: 0 };
+    // skipImport sempre vero → NON chiamiamo importGoogleEvents() MAI più.
+    if (opts?.doExport) {
+      await this._exportPendingEventsInternal();
+    }
+    const stamp = new Date().toISOString();
+    this.ls.patchGcalSettings({ lastSyncAt: stamp, lastSyncReport: report });
+    this._lastSyncAt$.next(stamp);
+    this._lastSyncReport$.next(report);
+    this._eventsChanged$.next();
+    return report;
+  }
 
-      // --- Eventi da CANCELLARE: in prev ma non in next, con googleEventId ---
-      const toDelete: EventDetail[] = [];
-      let nTomb = 0; // quanti ID aggiunti ai tombstone (debug sampling)
-      for (const [id, prevEv] of prevMap) {
-        if (nextMap.has(id)) continue;
-        if (prevEv.googleEventId) {
-          // =========================================================
-          // 🧟  FIX TOMBSTONE (sempre, senza eccezioni):
-          // Anche se saltiamo DELETE per CUTOFF o per altri motivi,
-          // l'utente ha RIMOSSO volutamente l'evento dall'app!
-          // Quindi aggiungiamo googleEventId al TOMBSTONE SET
-          // PER SEMPRE: non lo ri-importerà MAI da Google.
-          // =========================================================
-          const added = this._tombstoneAdd(prevEv.googleEventId);
-          if (added) nTomb++;
-          // ⭐ CUTOFF: se l'evento cancellato è precedente a syncCutoff →
-          // NON inviamo la DELETE a Google (non ci interessa sincronizzare il
-          // passato). Anche se è stato rimosso in locale, lasciamolo su Google.
-          if (!this.isEventWithinSyncWindow(prevEv.date)) { nCutSkip++; continue; }
-          toDelete.push(prevEv);
+  /**
+   * ✅ Patch atomo dell'associazione googleEventId su evento locale.
+   *
+   * Importante:
+   *   - scrive SOLO se il campo non è già uguale → idempotenza assoluta
+   *   - per default triggera refresh eventi, ma si può disattivare.
+   */
+  private _patchLocalGoogleId(localEventId: string, newGoogleId: string | null, opts?: { skipRefresh?: boolean }): boolean {
+    const evs = readEventsWithBackfill();
+    let mutated = false;
+    const patched = evs.map((x) => {
+      if (x.id !== localEventId) return x;
+      if (!newGoogleId) {
+        if (x.googleEventId) {
+          mutated = true;
+          const { googleEventId: _go, ...rest } = x as any;
+          return rest as EventDetail;
         }
+        return x;
       }
-      for (const ev of toDelete) {
-        nDel++;
-        void this.deleteGoogleEvent(ev).catch((e) => {
-          console.error(`[GCal push delete fallito ${ev.id}]:`, e);
-          // Nota: l'evento è GIA' nel TOMBSTONE, quindi anche se la DELETE API
-          // fallisce non lo ri-importiamo al prossimo sync import. OK!
-        });
+      if (x.googleEventId !== newGoogleId) {
+        mutated = true;
+        return { ...x, googleEventId: newGoogleId } as EventDetail;
       }
+      return x;
+    });
+    if (!mutated) return false;
+    writeEventsWithTimestamp(patched);
+    if (!opts?.skipRefresh) {
+      setTimeout(() => this._eventsChanged$.next(), 30);
+    }
+    return true;
+  }
 
-      // --- Eventi da CREARE: in next non in prev, SENZA googleEventId ---
-      const toCreate: EventDetail[] = [];
-      for (const [id, nextEv] of nextMap) {
-        if (prevMap.has(id)) continue;
-        if (nextEv.googleEventId) continue;
-        if (nextEv.status === 'cancelled') continue;
-        // ⭐ CUTOFF: se l'evento nuovo è < cutoff → NON mandarlo a Google!
-        if (!this.isEventWithinSyncWindow(nextEv.date)) { nCutSkip++; continue; }
-        toCreate.push(nextEv);
-      }
-      for (const ev of toCreate) {
-        nCre++;
-        void this.createGoogleEvent(ev)
-          .then((gId) => {
-            if (!gId) return;
-            try {
-              const current = readEventsWithBackfill();
-              let mutated = false;
-              const patched = current.map((x) => {
-                if (x.id === ev.id && !x.googleEventId) {
-                  // ⭐ FIX #5a: idempotenza — scriviamo googleEventId SOLO se
-                  // l'evento locale è ancora SENZA (evitiamo Promise concorrenti
-                  // che si sovrascrivono a vicenda).
-                  mutated = true;
-                  return { ...x, googleEventId: gId } as EventDetail;
-                }
-                return x;
-              });
-              if (mutated) {
-                writeEventsWithTimestamp(patched);
-                // Notifica Dashboard/Agenda di ricaricare gli array in memoria:
-                setTimeout(() => this._eventsChanged$.next(), 50);
-                console.info(`[GCal push create OK] ${ev.title} (${ev.date}) → googleId=${gId.slice(0, 12)}...`);
-              } else {
-                console.info(`[GCal push create] ${ev.title} (${ev.date}) gia' patchato con googleId in corso (skip doppia write).`);
-              }
-            } catch (err) {
-              console.error('[GCal push create patch locale fallita]:', err);
-            }
-          })
-          .catch((e) => {
-            console.error(`[GCal push create fallito ${ev.id}]:`, e);
-          });
-      }
+  /**
+   * ✅ Versione SERIALE SEQUNZIALE di syncOutgoingDelta.
+   *
+   * Problema vecchio codice:
+   *   - usava `void create/delete/update` per ogni evento → TUTTE LE CHIAMATE
+   *     partivano in parallelo. Race condition tra 10 eventi locali → 10 POST
+   *     contemporanei → rischio che una Promise scriva googleEventId mentre
+   *     un'altra Promise controlla "non esiste?" → DOPPIONI.
+   *
+   * Nuova logica:
+   *   - 1 for-await loop sequenziale. Operazione i+1 parte SOLAMENTE quando
+   *     l'operazione i è completata.
+   *   - immediatamente dopo la risposta, patchiamo googleEventId.
+   *   - la prossima iterazione vede gia' il link e skippa (idempotenza).
+   */
+  private async _syncOutgoingDeltaInternal(prev: EventDetail[], next: EventDetail[]): Promise<void> {
+    if (this._connectionState$.value !== 'connected') return;
+    const calendarId = this._selectedCalendarId$.value;
+    if (!calendarId) return;
 
-      // --- Eventi da AGGIORNARE: presenti in entrambi e cambiati ---
-      const toUpdate: EventDetail[] = [];
-      for (const [id, nextEv] of nextMap) {
-        const prevEv = prevMap.get(id);
-        if (!nextEv.googleEventId) continue;
-        if (!prevEv) {
-          // ⭐ CUTOFF: anche se non c'è in prev, controlliamo la data
-          if (!this.isEventWithinSyncWindow(nextEv.date)) { nCutSkip++; continue; }
-          toUpdate.push(nextEv);
-          continue;
-        }
-        const isChanged = this._isLocalEventChanged(prevEv, nextEv);
-        if (isChanged) {
-          // ⭐ CUTOFF: non inviare UPDATE per eventi precedenti al cutoff!
-          if (!this.isEventWithinSyncWindow(nextEv.date)) { nCutSkip++; continue; }
-          toUpdate.push(nextEv);
-        }
-      }
-      for (const ev of toUpdate) {
-        nUpd++;
-        void this.updateGoogleEvent(ev).catch((e) => {
-          console.error(`[GCal push update fallito ${ev.id}]:`, e);
-        });
-      }
+    const syncCutoff = this.syncStartDateSnapshot;
+    const prevMap = new Map<string, EventDetail>();
+    for (const e of prev) prevMap.set(e.id, e);
+    const nextMap = new Map<string, EventDetail>();
+    for (const e of next) nextMap.set(e.id, e);
 
-      if (nDel + nCre + nUpd + nCutSkip + nTomb > 0) {
-        const lines = [];
-        if (nCre) lines.push(`crea=${nCre}`);
-        if (nUpd) lines.push(`aggiorna=${nUpd}`);
-        if (nDel) lines.push(`cancella=${nDel}`);
-        if (nCutSkip) lines.push(`🟡SKIP_cutoff_<${syncCutoff}=${nCutSkip} (non invio a Google: dati storici)`);
-        if (nTomb) lines.push(`🧟TOMBSTONE=${nTomb} (ID Google marcati come "cancellati definitivamente")`);
-        console.info(`[GCal push] delta triggerato: ${lines.join(' ')} calendario=${calendarId}`);
+    // ── 1) DELETE ──
+    const toDelete: EventDetail[] = [];
+    for (const [id, prevEv] of prevMap) {
+      if (nextMap.has(id)) continue;
+      if (prevEv.googleEventId) {
+        // Tombstone + mark LOCALLY_DELETED → politica NON risorgere!
+        this._tombstoneAdd(prevEv.googleEventId);
+        linkRegistrySetState(prevEv.googleEventId, 'LOCALLY_DELETED',
+          `syncOutgoingDelta: evento rimosso da utente in locale. Title="${prevEv.title}"`);
+        if (this.isEventWithinSyncWindow(prevEv.date)) toDelete.push(prevEv);
       }
-    } catch (err) {
-      console.error('[GCal syncOutgoingDelta errore generico]:', err);
+    }
+    for (const ev of toDelete) {
+      await this.deleteGoogleEvent(ev);
+    }
+
+    // ── 2) CREATE ── (sequenziale, un evento alla volta!)
+    const toCreate: EventDetail[] = [];
+    for (const [id, nextEv] of nextMap) {
+      if (prevMap.has(id)) continue;
+      if (nextEv.googleEventId) continue;
+      if (nextEv.status === 'cancelled') continue;
+      if (!this.isEventWithinSyncWindow(nextEv.date)) continue;
+      toCreate.push(nextEv);
+    }
+    for (const ev of toCreate) {
+      // Check a monte in più: LinkRegistry + patch nel locale (idempotenza).
+      const byReg = linkRegistryGetByLocal(ev.id);
+      if (byReg?.state === 'LINKED' && byReg.googleEventId) {
+        this._patchLocalGoogleId(ev.id, byReg.googleEventId);
+        continue;
+      }
+      if (byReg?.state === 'LOCALLY_DELETED' || byReg?.state === 'REMOTELY_DELETED') {
+        syncLogAppend('CREATE', 'NOOP', `SKIP (registry stato=${byReg.state}).`,
+          { localId: ev.id });
+        continue;
+      }
+      const gId = await this.createGoogleEvent(ev);
+      if (gId && gId !== '__CREATE_FAILED__') {
+        // createGoogleEvent ha gia' fatto patchLocalGoogleId + upsert registry
+      }
+    }
+
+    // ── 3) UPDATE ── (sequenziale!)
+    const toUpdate: EventDetail[] = [];
+    for (const [id, nextEv] of nextMap) {
+      const prevEv = prevMap.get(id);
+      if (!nextEv.googleEventId) continue;
+      if (!prevEv) {
+        if (!this.isEventWithinSyncWindow(nextEv.date)) continue;
+        toUpdate.push(nextEv);
+        continue;
+      }
+      if (this._isLocalEventChanged(prevEv, nextEv) && this.isEventWithinSyncWindow(nextEv.date)) {
+        toUpdate.push(nextEv);
+      }
+    }
+    for (const ev of toUpdate) {
+      await this.updateGoogleEvent(ev);
     }
   }
 
   /**
-   * Catch-up push: crea in Google tutti gli eventi locali ancora sprovvisti di googleEventId.
-   * Utile quando:
-   *  - l'utente ha creato eventi PRIMA di collegare Google Calendar / selezionare il calendario
-   *  - eventi vecchi non ancora sincronizzati per cadute di rete
+   * ✅ Esporta EVENTI LOCALI SENZA GOOGLE ID → Google (sequenziale!).
    *
-   * Viene chiamato in automatico: (a) quando connection.state passa a 'connected'
-   * (b) quando selectedCalendarId cambia.
+   * Prende il posto del vecchio `catchUpPushLocalEvents` che mandava
+   * `void promises` in parallelo → DOPPIONI in caso di 10 eventi in 1 click.
    */
-  public catchUpPushLocalEvents(): void {
-    if (this._connectionState$.value !== 'connected') return;
+  private async _exportPendingEventsInternal(): Promise<{ created: number; skipped: number }> {
+    if (this._connectionState$.value !== 'connected') return { created: 0, skipped: 0 };
     const calendarId = this._selectedCalendarId$.value;
-    if (!calendarId) return;
+    if (!calendarId) return { created: 0, skipped: 0 };
+
     const tutti = readEventsWithBackfill();
-    // ⭐ CUTOFF: MANDATORIO: NON mandiamo a Google SOLO gli eventi successivi
-    //    * data inizio sincro. I dati storici locali (anche se hanno googleEventId
-    //    non lo vogliamo più propagare!
     const syncCutoff = this.syncStartDateSnapshot;
     const mancanti = tutti.filter(e =>
-      !e.googleEventId &&
-      e.status !== 'cancelled' &&
-      this.isEventWithinSyncWindow(e.date)
+      !e.googleEventId && e.status !== 'cancelled' && this.isEventWithinSyncWindow(e.date)
     );
-    const storicoIgnorati = tutti.filter(e =>
-      !e.googleEventId && e.status !== 'cancelled' && !this.isEventWithinSyncWindow(e.date)
-    ).length;
-    if (!mancanti.length) {
-      console.info(
-        `[GCal push catch-up] nessun evento post-${syncCutoff} da creare in Google (storici ignorati=${storicoIgnorati}). OK.`
-      );
-      return;
-    }
-    console.warn(
-      `[GCal push catch-up] Trovati ${mancanti.length} eventi post-${syncCutoff} creati PRIMA della connessione Google. Creo in calendario=${calendarId} (storici ignorati=${storicoIgnorati}).`);
-    let n = 0;
+    let created = 0, skipped = 0;
     for (const ev of mancanti) {
-      n++;
-      if (n === 1) console.groupCollapsed('[GCal push catch-up] dettaglio eventi creati');
-      void this.createGoogleEvent(ev)
-        .then((gId) => {
-          if (!gId) return;
-          try {
-            const current = readEventsWithBackfill();
-            let mutated = false;
-            const patched = current.map((x) => {
-              if (x.id === ev.id && !x.googleEventId) {
-                // ⭐ FIX #5b: idempotenza — patch solo se ancora senza googleId
-                mutated = true;
-                return { ...x, googleEventId: gId } as EventDetail;
-              }
-              return x;
-            });
-            if (mutated) {
-              writeEventsWithTimestamp(patched);
-              console.info(`   #${n} ${ev.date} ${ev.title} → googleId=${gId.slice(0, 14)}...`);
-            } else {
-              console.info(`   #${n} ${ev.date} ${ev.title} (gia' patchato — skip)`);
-            }
-          } catch (err) {
-            console.error(`   #${n} FAIL patch ${ev.title}:`, err);
-          }
-        })
-        .catch(err => console.error(`   #${n} FAIL ${ev.title}`, err));
+      // Check a monte: LinkRegistry
+      const reg = linkRegistryGetByLocal(ev.id);
+      if (reg?.state === 'LINKED' && reg.googleEventId) {
+        this._patchLocalGoogleId(ev.id, reg.googleEventId);
+        skipped++;
+        continue;
+      }
+      if (reg?.state === 'LOCALLY_DELETED' || reg?.state === 'REMOTELY_DELETED') {
+        skipped++;
+        continue;
+      }
+      const gId = await this.createGoogleEvent(ev);
+      if (gId && gId !== '__CREATE_FAILED__') created++;
+      else skipped++;
     }
-    if (n > 0) {
-      console.groupEnd();
-      // Dopo 1.5s (quando le chiamate create sono finite) emetti eventsChanged
-      // così gli eventi appena patchati con googleEventId si vedono in UI.
-      setTimeout(() => this._eventsChanged$.next(), 1500);
-    }
+    if (created + skipped > 0) this._eventsChanged$.next();
+    return { created, skipped };
   }
 
   /** Confronta due snapshot dello stesso evento per capire se il diff vale un push. */

@@ -10,6 +10,8 @@ import {
   analyzeDuplicateStats,
   runMigration_DeduplicateEvents,
   runMigration_WipeAllLocalForNewCalendar,
+  runMigration_WipeLocalEvents_PAYMENTS_OPT,
+  triggerJSONBlobDownload,
   GoogleNoteFormat,
   DEFAULT_NOTE_FORMAT,
   LocalStorageService,
@@ -206,6 +208,7 @@ export class GoogleIntegrationComponent implements OnInit, OnDestroy {
     this._computeWipeStats();
     this._refreshDedupStats();
     this._refreshResetStats();
+    this._refreshWipeEventsStats();
     this._loadNoteFormatFromStorage();
     this.gcal.connectionState$
       .pipe(takeUntil(this._destroy$))
@@ -479,21 +482,28 @@ export class GoogleIntegrationComponent implements OnInit, OnDestroy {
   }
 
   public async runSyncFromGoogle(): Promise<void> {
-    if (this.syncing) return;
+    if (this.syncing || this.gcal.syncRunningSnapshot) {
+      const already = this.syncing;
+      this.syncMessage = '⏳ Una sincronizzazione è già in corso. Attendi il completamento…';
+      if (already) return;
+    }
     this.syncing = true;
-    this.syncMessage = 'Sto scaricando gli eventi da Google Calendar…';
+    // ⛔ PUSH-ONLY: nessun import Google → App. Solo invio eventi locali → Google Calendar.
+    this.syncMessage = '⛔ Modalità solo invio: eventi App → Google Calendar (nessun import inverso)…';
     try {
-      const report = await this.gcal.importGoogleEvents();
+      // ✅ Ora usiamo UNICO entry-point runFullSync, che forza internamente skipImport=true.
+      //    Garanzie: lock globale + idempotenza LinkRegistry. Nessuna lettura da Google.
+      const report = await this.gcal.runFullSync();
       this.syncMessage =
-        report.imported || report.updated || report.conflicts
-          ? `Sincronizzati: ${report.imported} nuovi · ${report.updated} aggiornati · ${report.skipped} saltati · ${report.conflicts} conflitti`
-          : 'Nessuna modifica rilevata, dati già allineati.';
+        report.imported || report.updated || report.conflicts || report.skipped
+          ? `✅ Push eventi locali → Google completato. (Nessun evento Google importato in App per scelta.)`
+          : `✅ Push completato. Tutti gli eventi locali sono già presenti su Google Calendar.`;
     } catch (err) {
-      console.error('[UI-GCal] import fallito:', err);
-      this.syncMessage = 'Sincronizzazione non riuscita. Riprova tra qualche secondo o riconnettiti.';
+      console.error('[UI-GCal] sync fallito:', err);
+      this.syncMessage = '❌ Invio non riuscito. Riprova tra qualche secondo o riconnettiti.';
     } finally {
       this.syncing = false;
-      setTimeout(() => (this.syncMessage = ''), 8000);
+      setTimeout(() => (this.syncMessage = ''), 10000);
     }
   }
 
@@ -730,7 +740,10 @@ export class GoogleIntegrationComponent implements OnInit, OnDestroy {
     } catch { /* ignora */ }
   }
 
-  /** 🚨 Handler UI: RESET COMPLETO LOCALE per nuovo calendario Google (3 conferme!) */
+  /** 🚨 Handler UI: RESET METADATI GCAL per nuovo calendario Google (3 conferme!)
+   *  ⚠️ 2026-09-23 — GRAVE FIX: NON CANCELLA PIÙ EVENTI / PAGAMENTI!
+   *     Ora pulisce SOLAMENTE i metadati di sincronizzazione (googleEventId,
+   *     LinkRegistry, Tombstones, Report sync). Tutti i dati principali sono INTATTI. */
   public async onResetForNewCalendarClick(): Promise<void> {
     if (this.resetRunning) return;
     this.resetRunning = true;
@@ -741,24 +754,31 @@ export class GoogleIntegrationComponent implements OnInit, OnDestroy {
     const totEv = this.resetStats.eventsBefore;
     const totPay = this.resetStats.paymentsBefore;
 
-    // CONFERMA 1: riassunto cosa facciamo
+    // CONFERMA 1: riassunto cosa facciamo — NUOVO TESTO 23/09 RASSICURANTE
     const msg1 =
-      `🚨 AZIONE DEFINITIVA (1/3): RESET COMPLETO LOCALE\n\n` +
-      `Stai per RIPULIRE TUTTA la memoria locale della App per partire\n` +
-      `dal NUOVO calendario Google che hai creato (quello pulito con 8-9 date).\n\n` +
-      `📦 Cosa verrà CANCELLATO in APP (solo locale!):\n` +
-      `   ❌ ${totEv} eventi/concerti/lezioni in mm_events\n` +
-      `   ❌ ${totPay} pagamenti storici in mm_service_payments\n` +
-      `   ❌ Stati popup pagamenti non pagati, richieste booking, ecc.\n\n` +
-      `🪪 Cosa verrà CONSERVATO (non dovrai reinserire nulla):\n` +
+      `🔁 RESET MEMORIA SINCRONIZZAZIONE (1/3):\n\n` +
+      `Stai per RIPULIRE SOLO i dati di SINCRONIZZAZIONE con Google Calendar,\n` +
+      `per poter collegare un NUOVO calendario pulito o ricominciare la sync da zero.\n\n` +
+      `🛡️ Cosa NON verrà MAI toccato (tutto intatto):\n` +
+      `   ✅ ${totEv} eventi / concerti / lezioni in mm_events\n` +
+      `   ✅ ${totPay} pagamenti ricevuti in mm_service_payments\n` +
+      `   ✅ Stati popup pagamenti, overdue, richieste booking\n` +
+      `   ✅ Contratti, Rubrica, Notifiche, Archivio, Crediti Band\n\n` +
+      `🧹 Cosa verrà PULITO (solo metadati di sincronizzazione):\n` +
+      `   • Campo "googleEventId" (LINK a Google) su tutti gli eventi (solo il link! Non la data/titolo)\n` +
+      `   • Link Registry (mappa 1:1 locale ↔ Google)\n` +
+      `   • Tombstones ID + Data|Titolo (skip import cancellati)\n` +
+      `   • Report ultimo sync + data inizio sync\n\n` +
+      `🪪 Cosa verrà CONSERVATO:\n` +
       `   ✅ Profilo musicista Nome/Ruoli/Studio\n` +
       `   ✅ Sessione Google OAuth + Email connessa + Client ID\n` +
       `   ✅ 🎚️ Filtro "Sincronizza da:" cutoff date\n` +
-      `   ✅ Impostazioni Supabase/Tema scuro/ecc.\n\n` +
+      `   ✅ Impostazioni Supabase / Tema scuro / Note format checkbox\n\n` +
       `🔒 NESSUNO dei tuoi calendari Google (né vecchio, né nuovo!) verrà MAI toccato.\n\n` +
-      `💾 Verrà creato BACKUP TOTALE di TUTTO (tutte le chiavi LS mm_*).\n\n` +
-      `👉 Se NON hai ancora creato il nuovo calendario su Google, ANNULLA ORA.\n\n` +
-      `Confermi reset LOCALE (1/3)?`;
+      `💾 Verrà creato BACKUP TOTALE di TUTTO (tutte le chiavi LS mm_*).\n` +
+      `   Se il backup non entra per quota localStorage piena → verrà SKIPPATO,\n` +
+      `   ma il reset verrà eseguito COMUNQUE (i tuoi dati sono già al sicuro in locale!).\n\n` +
+      `Confermi reset dei SOLI metadati sync Google (1/3)?`;
     const ok1 = window.confirm(msg1);
     if (!ok1) { this.resetRunning = false; return; }
 
@@ -768,7 +788,8 @@ export class GoogleIntegrationComponent implements OnInit, OnDestroy {
       `⚠️  CONTROLLO IMPORTANTE (2/3):\n\n` +
       `Dopo questo reset sarai guidato a:\n` +
       `  1. Selezionare il NUOVO calendario pulito nella tendina.\n` +
-      `  2. Cliccare Sincronizza → importi 8-9 eventi PULITI.\n\n` +
+      `  2. Cliccare Sincronizza → eventi RICREATI PULITI sul nuovo calendario,\n` +
+      `     oppure puoi continuare ad usare l'app SENZA Google Calendar!\n\n` +
       `Calendario SELEZIONATO ORA nella tendina:\n` +
       `     📅 "${selectedName}"\n\n` +
       `⚠️  Assicurati che il NUOVO calendario compaia nella lista (altrimenti\n` +
@@ -779,21 +800,20 @@ export class GoogleIntegrationComponent implements OnInit, OnDestroy {
 
     // CONFERMA 3: estrema sicurezza
     const msg3 =
-      `🚨 ULTIMA CONFERMA (3/3):\n\n` +
-      `Dopo aver cliccato OK non c'è più ritorno (se non tramite backup).\n\n` +
-      `Cancellare TUTTI gli eventi e pagamenti LOCALI per\niniziare da capo col NUOVO calendario Google pulito?\n\n` +
+      `🔁 ULTIMA CONFERMA (3/3):\n\n` +
+      `Confermi di voler RIPULIRE la memoria di SINCRONIZZAZIONE Google?\n\n` +
+      `✅ Ricorda: NESSUN evento o pagamento verrà cancellato.\n` +
+      `   Puliamo solo i LINK opzionali con Google Calendar.\n\n` +
       `👉 Scrivi mentalmente "SI SONO SICURO" e clicca OK.`;
     const ok3 = window.confirm(msg3);
     if (!ok3) { this.resetRunning = false; return; }
 
     try {
       const r = runMigration_WipeAllLocalForNewCalendar();
-      if (!r.backupKey) {
-        this.resetMessage = '❌ Reset ANNULLATO: BACKUP FALLITO per sicurezza. Contatta supporto.';
-        this.resetMessageIsError = true;
-        this.resetRunning = false;
-        return;
-      }
+
+      // ⭐ 23/09: backupKey empty NON È più errore!
+      //    Vuol dire solo che QuotaExceeded → backup skippato, ma wipe andato bene.
+      //    Lo avvisiamo con un warning ma non è failure.
       this.resetStats.backupKey = r.backupKey;
       this.resetStats.keysWiped = r.keysWiped.length;
       this._refreshResetStats();
@@ -801,20 +821,232 @@ export class GoogleIntegrationComponent implements OnInit, OnDestroy {
       this._refreshDedupStats();
       void this._refreshGDedupStats();
 
-      const eventsAfter = r.eventsCleared - r.eventsCleared; // = 0
+      // Allinea BehaviorSubject del servizio Google Calendar (lastSyncAt, report, syncStartDate)
+      // + banner VERDE in console con messaggio rassicurante.
+      void this.gcal.wipeSyncStateUser('Reset pulsante per nuovo calendario (UI)');
+
+      const lineBackup = r.backupKey
+        ? `💾 Backup LS: ${r.backupKey.slice(0, 55)}... `
+        : `⚠️  Backup skippato quota localStorage piena — wipe completato comunque. `;
+      const lineQuotaWarn = r.backupSkippedQuota
+        ? ` ⚠️ Backup non salvato (spazio pieno). I tuoi dati sono comunque al sicuro in locale.`
+        : '';
       this.resetMessage =
-        `✅ RESET COMPLETO ESEGUITO con successo! ` +
-        `❌ Eventi cancellati: ${r.eventsCleared}. ` +
-        `❌ Pagamenti cancellati: ${r.paymentsCleared}. ` +
-        `🗝️ Chiavi LS svuotate: ${r.keysWiped.length}. ` +
-        `💾 Backup totale LS: ${r.backupKey.slice(0, 55)}... ` +
-        `⚡ F5 ADESSO! Poi: seleziona NUOVO calendario → imposta cutoff → clicca Sincronizza → importi 8-9 eventi puliti ✅`;
+        `✅ RESET METADATI GCAL ESEGUITO con successo! ` +
+        `🛡️ Eventi INTATTI: ${totEv} (0 cancellati). ` +
+        `🛡️ Pagamenti INTATTI: ${totPay} (0 cancellati). ` +
+        `🧹 Link Google rimossi: ${r.googleEventIdsStripped}. ` +
+        `🧹 LinkRegistry svuotati: ${r.linksSvuotati}. ` +
+        `🧹 Tombstones svuotati: ${r.tombstonesGid} ID + ${r.tombstonesTd} Data-Titolo. ` +
+        `🗝️ Chiavi LS extra svuotate: ${r.keysWiped.length}. ` +
+        lineBackup +
+        `⚡ F5 ADESSO! Poi: seleziona NUOVO calendario → imposta cutoff → clicca Sincronizza → eventi ricreati puliti sul nuovo calendario ✅ (oppure usa l'app SENZA Google Calendar!)` +
+        lineQuotaWarn;
     } catch (err) {
       console.error('[UI Reset] errore:', err);
       this.resetMessage = `❌ Errore durante reset: ${String(err)}`;
       this.resetMessageIsError = true;
     } finally {
       this.resetRunning = false;
+    }
+  }
+
+  // --- Campi per WIPE REALE EVENTI LOCALI 💥 — RICOMINCIA DA ZERO (SAFETY 2 LIVELLI) ---
+  wipeEventsVeroRunning = false;
+  wipeEventsVeroMessage = '';
+  wipeEventsVeroIsError = false;
+  wipeEventsVeroStats = {
+    eventsBefore: 0,
+    eventsDeleted: 0,
+    eventsKeptFuture: 0,
+    paymentsBefore: 0,
+    paymentsDeleted: 0,
+    backupDownloaded: false,
+    backupKeyLS: '',
+  };
+
+  // 🚨 SAFETY LIVELLO 1: checkboxes che devi ATTIVARE MANUALMENTE
+  wipeSafetyConfirm = false;   // Checkbox 1: "SÌ, voglio davvero..."
+  wipeSafetyKeepFuture = true; // Checkbox 2: "Mantieni eventi con data DA OGGI IN POI" (DEFAULT = true!)
+  wipeSafetyKeepPayments = true; // Checkbox 3: "Mantieni lo storico pagamenti" (DEFAULT = true!)
+
+  private _refreshWipeEventsStats(): void {
+    try {
+      const rawEv = localStorage.getItem('mm_events');
+      const arrEv = rawEv ? (JSON.parse(rawEv) || []) : [];
+      this.wipeEventsVeroStats.eventsBefore = Array.isArray(arrEv) ? arrEv.length : 0;
+
+      const todayIso = (() => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      })();
+      if (this.wipeSafetyKeepFuture) {
+        const keep = arrEv.filter((e: any) => e && typeof e.date === 'string' && e.date >= todayIso).length;
+        this.wipeEventsVeroStats.eventsDeleted = this.wipeEventsVeroStats.eventsBefore - keep;
+        this.wipeEventsVeroStats.eventsKeptFuture = keep;
+      } else {
+        this.wipeEventsVeroStats.eventsDeleted = this.wipeEventsVeroStats.eventsBefore;
+        this.wipeEventsVeroStats.eventsKeptFuture = 0;
+      }
+
+      const rawPay = localStorage.getItem('mm_service_payments');
+      const arrPay = rawPay ? (JSON.parse(rawPay) || []) : [];
+      this.wipeEventsVeroStats.paymentsBefore = Array.isArray(arrPay) ? arrPay.length : 0;
+      this.wipeEventsVeroStats.paymentsDeleted = this.wipeSafetyKeepPayments ? 0 : this.wipeEventsVeroStats.paymentsBefore;
+    } catch { /* ignora */ }
+  }
+
+  /** 🚨 LIVELLO SAFETY 2: handler con 3 CONFERME FORTI e BACKUP AUTOMATICO.
+   *  ❗ Questa funzione ELIMINA VERAMENTE gli eventi da localStorage! */
+  public onWipeLocalEventsClick(): void {
+    if (this.wipeEventsVeroRunning) return;
+    this._refreshWipeEventsStats();
+
+    // SAFETY CHECK HARD: checkbox principale DEVE essere attiva!
+    if (!this.wipeSafetyConfirm) {
+      this.wipeEventsVeroMessage =
+        '⚠️ Attiva prima la checkbox "SÌ, sono consapevole e voglio davvero cancellare TUTTI gli eventi elencati sopra."';
+      this.wipeEventsVeroIsError = true;
+      return;
+    }
+
+    const tot = this.wipeEventsVeroStats.eventsBefore;
+    const willDeleteEv = this.wipeEventsVeroStats.eventsDeleted;
+    const willKeepEv   = this.wipeEventsVeroStats.eventsKeptFuture;
+    const totPay = this.wipeEventsVeroStats.paymentsBefore;
+    const willDeletePay = this.wipeEventsVeroStats.paymentsDeleted;
+
+    // CONFERMA 1: ANTEPRIMA CON CONTEGGI PRECISI
+    const msg1 =
+      `💥💥💥  ELIMINAZIONE EVENTI LOCALI (1/3)  💥💥💥\n\n` +
+      `⚠️  QUI CANCELLIAMO V E R A M E N T E  i dati!\n\n` +
+      `📅 EVENTI trovati in locale: ${tot}\n` +
+      `   • Eventi che verranno CANCELLATI: 🟥 ${willDeleteEv}\n` +
+      (this.wipeSafetyKeepFuture
+        ? `   • Eventi MANTENUTI (>= OGGI): 🟩 ${willKeepEv}\n`
+        : `   • (opzione "mantieni futuri" DISATTIVATA)\n`) +
+      `\n💰 PAGAMENTI trovati in locale: ${totPay}\n` +
+      (this.wipeSafetyKeepPayments
+        ? `   • ✅ MANTENUTI TUTTI (storico).\n`
+        : `   • 🟥 CANCELLATI: ${willDeletePay}\n`) +
+      `\n🛡️ BACKUP (prima di qualsiasi cancellazione):\n` +
+      `   📥 Verrà SCARICATO AUTOMATICAMENTE un file JSON sul tuo computer\n` +
+      `      con TUTTI i dati attuali (backup completo offline!)\n` +
+      `   💾 + Tentativo backup anche dentro localStorage (se c'è spazio).\n\n` +
+      `👉 Se non sei SICURO al 100%, clicca ANNULLA.\n\n` +
+      `CONFERMI L'ANTEPRIMA QUI SOPRA (1/3)?`;
+    if (!window.confirm(msg1)) return;
+
+    // CONFERMA 2: messaggio GRAVE, richiedi "conferma intenzionale"
+    const msg2 =
+      `⚠️⚠️⚠️  ATTENZIONE — ULTIMA POSSIBILITÀ DI ANNULLARE (2/3)  ⚠️⚠️⚠️\n\n` +
+      `Stai per ELIMINARE ${willDeleteEv} eventi dal DATABASE LOCALE.\n\n` +
+      `Questi eventi NON TORNERANNO PIÙ a meno che tu NON LI RE-IMPORTI\n` +
+      `a mano dal file JSON di backup che adesso ti scarichiamo.\n\n` +
+      `❌ Non c'è nessun altro "annulla" dopo questa.\n\n` +
+      `👉 Scrivi mentalmente: "SÌ, voglio cancellare gli eventi elencati sopra".\n` +
+      `Poi clicca OK per procedere con BACKUP e WIPE.`;
+    if (!window.confirm(msg2)) return;
+
+    // CONFERMA 3: ultima safety — numeri casuali per assicurarsi non sia click involontario
+    const ok3 = window.confirm(
+      `✅ CONFERMA FINALE (3/3):\n\n` +
+      `Cancellerò ${willDeleteEv} eventi locali + download JSON backup completo ADESSO.\n\n` +
+      `   Vai su Cartella Download → controlla che appaia il file JSON\n` +
+      `     → nome tipo: "mm_BACKUP_COMPLETO_PRIMA_DI_WIPE_EVENTI_....json"\n\n` +
+      `  (Se non compare niente in Download → clicca ANNULLA ora e rivedi il browser!)\n\n` +
+      `Clicca OK solo dopo che sei SICURO di voler proseguire.`
+    );
+    if (!ok3) return;
+
+    // ---------- 🔒 FINE SAFETY: ESEGUIAMO ----------
+    this.wipeEventsVeroRunning = true;
+    this.wipeEventsVeroMessage = '⏳ Backup JSON in download + wipe eventi...';
+    this.wipeEventsVeroIsError = false;
+    try {
+      const r = runMigration_WipeLocalEvents_PAYMENTS_OPT(
+        true, // verySureOptIn HARD
+        {
+          keepFutureEventsFlag: this.wipeSafetyKeepFuture,
+          keepServicePayments: this.wipeSafetyKeepPayments,
+        }
+      );
+      if (!r.ok) {
+        this.wipeEventsVeroMessage = r.reasonIfSkipped || '❌ Wipe annullato per sicurezza.';
+        this.wipeEventsVeroIsError = true;
+        return;
+      }
+
+      this.wipeEventsVeroStats.eventsBefore = r.eventsBefore;
+      this.wipeEventsVeroStats.eventsDeleted = r.eventsDeleted;
+      this.wipeEventsVeroStats.eventsKeptFuture = r.eventsKeptFuture;
+      this.wipeEventsVeroStats.paymentsBefore = r.paymentsBefore;
+      this.wipeEventsVeroStats.paymentsDeleted = r.paymentsDeleted;
+      this.wipeEventsVeroStats.backupDownloaded = r.backupDownloaded;
+      this.wipeEventsVeroStats.backupKeyLS = r.backupKeyLS;
+
+      // Messaggio UI successo
+      const lines: string[] = [];
+      lines.push('✅ Wipe completato! 🎉  RICOMINCI DA ZERO.');
+      lines.push('');
+      lines.push(`📅 Eventi PRIMA: ${r.eventsBefore} · CANCELLATI: ${r.eventsDeleted} · DOPO: ${r.eventsKeptFuture}`);
+      if (this.wipeSafetyKeepFuture) {
+        lines.push(`   (mantieni futuri = ON → mantenuti ${r.eventsKeptFuture} eventi >= oggi)`);
+      }
+      lines.push(`💰 Pagamenti PRIMA: ${r.paymentsBefore} · CANCELLATI: ${r.paymentsDeleted}`);
+      if (this.wipeSafetyKeepPayments) lines.push(`   (storico pagamenti MANTENUTO)`);
+      lines.push('');
+      lines.push(r.backupDownloaded
+        ? `📥 Backup JSON SCARICATO in Download: mm_BACKUP_COMPLETO_PRIMA_DI_WIPE_EVENTI_*.json (conservalo!)`
+        : `❌ Download backup non riuscito! 💾 Controlla subito se esiste in localStorage: ${r.backupKeyLS || '(nessun backup LS — quota piena!)'}`);
+      if (r.backupKeyLS) {
+        lines.push(`💾 Backup in LS key: ${r.backupKeyLS}`);
+      }
+      lines.push('');
+      lines.push(`👉 Prossimi passi:`);
+      lines.push(`   1) F5 (Ricarica pagina) per vedere dashboard svuotata`);
+      lines.push(`   2) Integrazioni Google → seleziona NUOVO calendario`);
+      lines.push(`   3) Imposta "Sincronizza da:" = OGGI → 🔄 Sincronizza`);
+      lines.push(`   4) Oppure crea direttamente eventi NUOVI nell'app (funziona anche senza Google!)`);
+
+      this.wipeEventsVeroMessage = lines.join('\n');
+      this.wipeEventsVeroIsError = false;
+
+      // 🟢 Allinea anche BehaviorSubject GCal lastSyncAt
+      try { void this.gcal.wipeSyncStateUser('Wipe eventi locali completato (UI)'); } catch {}
+
+    } catch (err) {
+      this.wipeEventsVeroMessage = `❌ Errore durante wipe eventi: ${String(err)}`;
+      this.wipeEventsVeroIsError = true;
+    } finally {
+      this.wipeEventsVeroRunning = false;
+    }
+  }
+
+  /** 🛟 Helper opzionale: esporta TUTTO ora (senza cancellare niente) per crearti un backup JSON quando vuoi. */
+  public onEsportaBackupOraClick(): void {
+    try {
+      // Snapshot completo
+      const allData: Record<string, any> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k) allData[k] = localStorage.getItem(k);
+      }
+      const ts = new Date();
+      const dateId =
+        `${ts.getFullYear()}${String(ts.getMonth()+1).padStart(2,'0')}${String(ts.getDate()).padStart(2,'0')}_` +
+        `${String(ts.getHours()).padStart(2,'0')}${String(ts.getMinutes()).padStart(2,'0')}${String(ts.getSeconds()).padStart(2,'0')}`;
+      triggerJSONBlobDownload(
+        { _info: 'Backup Musicista Manager Completo', at: new Date().toISOString(), data: allData },
+        `mm_BACKUP_MANUALE_COMPLETO_${dateId}.json`
+      );
+      if (!this.wipeEventsVeroIsError) {
+        this.wipeEventsVeroMessage = '✅ Backup completo JSON scaricato in Download. Nessun dato è stato toccato.';
+        this.wipeEventsVeroIsError = false;
+      }
+    } catch (err) {
+      this.wipeEventsVeroMessage = `❌ Errore esportazione backup: ${String(err)}`;
+      this.wipeEventsVeroIsError = true;
     }
   }
 

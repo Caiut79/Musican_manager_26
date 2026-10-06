@@ -813,50 +813,58 @@
         </svg>
       </div>
       <div class="gcal-reset-head-copy">
-        <h3 class="gcal-reset-title">🚨 Reset Completo (Nuovo Calendario)</h3>
+        <h3 class="gcal-reset-title">🔁 Reset Sincro Google (Metadati SICURO)</h3>
         <p class="gcal-reset-subtitle">
-          Ideale se hai creato un <strong>nuovo calendario Google già pulito</strong> con
-          solo 8-9 date corrette. <strong>Cancella TUTTI gli eventi e pagamenti LOCALI</strong>
-          (memoria browser) e ti permette di ricominciare con un <strong>import PULITO</strong>
-          senza duplicati o errori storici.
+          Ideale quando passi a un <strong>nuovo calendario Google</strong> o quando
+          la sincronizzazione si impiglia. <strong>NON CANCELLA MAI nessun evento o pagamento!</strong>
+          Pulisce <strong>solo i LINK</strong> e i metadati di sincronizzazione: puoi
+          ricominciare la sync pulita <strong>senza perdere nemmeno un dato.</strong>
         </p>
       </div>
     </header>
 
-    <!-- Stats 3 colonne arancio -->
+    <!-- Stats 3 colonne VERDI (tutto intatto!) -->
     <div class="gcal-reset-stats">
       <div class="gcal-reset-stat stat-events">
         <span class="rs-num">{{ resetStats.eventsBefore }}</span>
-        <span class="rs-label">📦 Eventi locali ATTUALI</span>
+        <span class="rs-label">📦 Eventi locali — <strong>INTATTI</strong></span>
       </div>
       <div class="gcal-reset-stat stat-pay">
         <span class="rs-num">{{ resetStats.paymentsBefore }}</span>
-        <span class="rs-label">💶 Pagamenti (storici)</span>
+        <span class="rs-label">💶 Pagamenti — <strong>INTATTI</strong></span>
       </div>
       <div class="gcal-reset-stat stat-zero">
-        <span class="rs-num">0</span>
-        <span class="rs-label">✅ Dopo reset (Obiettivo)</span>
+        <span class="rs-num">🧹</span>
+        <span class="rs-label">✅ Solo metadati sync — PULITI</span>
       </div>
     </div>
 
-    <!-- Griglia COSA CANCELLA / COSA CONSERVA (2 colonne guida) -->
+    <!-- Griglia COSA CANCELLA (vuota! INTATTO) / COSA CONSERVA -->
     <div class="gcal-reset-grid">
-      <div class="gcal-reset-card gcal-reset-card-bad">
-        <h5>❌ CANCELLA in APP (solo locale!)</h5>
+      <div class="gcal-reset-card gcal-reset-card-good">
+        <h5>🛡️ TUTTO INTATTO — non toccato MAI:</h5>
         <ul>
-          <li>Tutti i concerti / lezioni / eventi in <code>mm_events</code></li>
-          <li>Tutti i pagamenti storici in <code>mm_service_payments</code></li>
-          <li>Stati popup pagamenti e richieste booking</li>
+          <li>✅ 📅 Tutti i <strong>163 eventi</strong> in <code>mm_events</code></li>
+          <li>✅ 💰 Tutti i <strong>pagamenti ricevuti</strong> in <code>mm_service_payments</code></li>
+          <li>✅ Stati popup pagamenti, overdue, richieste booking</li>
+          <li>✅ Contratti, Rubrica, Notifiche, Archivio, Crediti Band</li>
+          <li>✅ Profilo musicista nome / ruoli / studio</li>
+          <li>✅ Sessione Google OAuth + Client ID + email connessa</li>
         </ul>
       </div>
-      <div class="gcal-reset-card gcal-reset-card-good">
-        <h5>🪪 CONSERVA (non devi reinserire!)</h5>
+      <div class="gcal-reset-card gcal-reset-card-bad">
+        <h5>🧹 COSA VIENE PULITO — solo link e sync:</h5>
         <ul>
-          <li>✅ Profilo musicista (nome, ruoli, studio)</li>
-          <li>✅ Sessione Google OAuth + Client ID + email connessa</li>
-          <li>✅ 🎚️ Filtro &quot;Sincronizza da:&quot; e lista calendari</li>
-          <li>✅ Impostazioni tema e backup storici</li>
+          <li>• Campo <code>googleEventId</code> (solo LINK a Google!) da ogni evento</li>
+          <li>• Link Registry (mappa 1:1 locale ↔ Google)</li>
+          <li>• Tombstones + Outgoing sync log</li>
+          <li>• Report ultimo sync + data inizio sync (lastSyncAt / syncStartDate)</li>
+          <li>• Marker per evitare import doppioni</li>
         </ul>
+        <p class="gcal-reset-card-hint">
+          <em>👉 Dopo il reset potrai associare ogni evento al NUOVO calendario,
+          senza vecchi link che creano doppioni o date che ritornano.</em>
+        </p>
       </div>
     </div>
 
@@ -867,17 +875,17 @@
         (click)="onResetForNewCalendarClick()"
         [disabled]="resetRunning">
         <span *ngIf="!resetRunning">
-          🚨 Svuota TUTTA l'App &amp; parti da Nuovo Calendario Google
+          🔁 Reset metadati sync — 0 eventi toccati
         </span>
         <span *ngIf="resetRunning">
-          ⏳ Backup in corso + Reset… attendere
+          ⏳ Backup in corso + Reset metadati… attendere
         </span>
       </button>
       <p class="gcal-reset-hint">
         🔒 <strong>Google Calendar (VECCHIO E NUOVO): NON VIENE MAI TOCATO.</strong>&nbsp;
-        💾 Prima della cancellazione viene creato un <strong>BACKUP TOTALE</strong> in
+        💾 Viene creato un <strong>BACKUP TOTALE</strong> in
         <code>localStorage</code> chiave <code>mm_backup_FULL_RESET_*</code>
-        (ripristinabile in 1 clic da Console DevTools, istruzioni incluse nel backup).
+        (ripristinabile in 1 clic da Console DevTools). Se quota piena → prosegue comunque.
         &nbsp;⚠️&nbsp; Sono necessarie <strong>3 conferme</strong> per procedere.
       </p>
     </div>
@@ -886,6 +894,197 @@
        *ngIf="resetMessage"
        [class.is-error]="resetMessageIsError">
       {{ resetMessage }}
+    </p>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!--  💥  SEZIONE WIPE EVENTI VERA — RICOMINCIA DA ZERO (CAUTELLA MOLTO!) -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <section class="gcal-panel gcal-panel--danger"
+           *ngIf="wipeSafetyKeepFuture || true">
+    <header class="gcal-panel-header">
+      <div class="gcal-panel-icon gcal-panel-icon--danger">
+        <!-- Icona TRASH / BOMBA ROSSA -->
+        <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">
+          <defs>
+            <linearGradient id="wipeDangerGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#ef4444"/>
+              <stop offset="100%" stop-color="#b91c1c"/>
+            </linearGradient>
+          </defs>
+          <!-- Contenitore base -->
+          <rect x="6" y="6" width="36" height="36" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="3"/>
+          <rect x="6" y="6" width="36" height="10" rx="8" fill="url(#wipeDangerGrad)" opacity="0.95"/>
+          <!-- Simbolo DIVIETO -->
+          <circle cx="24" cy="27" r="11.5" fill="#fef2f2" stroke="#b91c1c" stroke-width="3"/>
+          <path d="M 15 36 L 33 18 M 15 18 L 33 36" stroke="#dc2626" stroke-width="4" stroke-linecap="round"/>
+          <!-- Cestino in basso -->
+          <g transform="translate(24 27)">
+            <rect x="-7" y="-3" width="14" height="2.4" rx="1.2" fill="#b91c1c"/>
+            <path d="M -5.5 -0.6 L -4.5 8 L 4.5 8 L 5.5 -0.6 Z" fill="#b91c1c" opacity="0.92"/>
+          </g>
+          <!-- Punto ALLERT -->
+          <circle cx="40" cy="10" r="5" fill="#fca5a5"/>
+          <text x="40" y="13.2" text-anchor="middle" font-size="10" font-weight="900" fill="#7f1d1d">!</text>
+        </svg>
+      </div>
+      <div class="gcal-reset-head-copy">
+        <h3 class="gcal-reset-title" style="color:#b91c1c">
+          💥 Svuota EVENTI LOCALI — Ricomincia da ZERO
+        </h3>
+        <p class="gcal-reset-subtitle" style="color:#7f1d1d">
+          <strong>⚠️ QUI CANCELLIAMO VERAMENTE i tuoi eventi!</strong>
+          Usalo quando vuoi <strong>buttare via TUTTI gli eventi del vecchio calendario</strong>
+          e ricominciare completamente pulito con il nuovo calendario test.
+          Prima di qualsiasi cosa, ti scarichiamo un <strong>FILE JSON BACKUP completo</strong>
+          nella cartella Download (SALVALO! È la tua rete di sicurezza).
+        </p>
+      </div>
+    </header>
+
+    <!-- Stats ANTEPRIMA dinamiche in base alle checkbox safety -->
+    <div class="gcal-reset-stats">
+      <div class="gcal-reset-stat stat-events">
+        <span class="rs-num">{{ wipeEventsVeroStats.eventsBefore }}</span>
+        <span class="rs-label">📅 Eventi locali TROVATI</span>
+      </div>
+      <div class="gcal-reset-stat" style="border-color:#fee2e2;background:#fef2f2;">
+        <span class="rs-num" style="color:#dc2626;">{{ wipeEventsVeroStats.eventsDeleted }}</span>
+        <span class="rs-label" style="color:#b91c1c;">🗑️ Eventi CHE VERRANNO CANCELLATI</span>
+      </div>
+      <div class="gcal-reset-stat stat-zero"
+           [ngClass]="{'stat-events': wipeSafetyKeepFuture}"
+           style="border-color:#dcfce7;background:#f0fdf4;">
+        <span class="rs-num" style="color:#15803d;">{{ wipeEventsVeroStats.eventsKeptFuture }}</span>
+        <span class="rs-label" style="color:#166534;">🟩 Eventi CHE VERRANNO MANTENUTI (>= OGGI)</span>
+      </div>
+    </div>
+    <div class="gcal-reset-stats" style="margin-top:12px;">
+      <div class="gcal-reset-stat stat-pay">
+        <span class="rs-num">{{ wipeEventsVeroStats.paymentsBefore }}</span>
+        <span class="rs-label">💶 Pagamenti trovati</span>
+      </div>
+      <div class="gcal-reset-stat"
+           [style.border-color]="wipeSafetyKeepPayments ? '#dcfce7' : '#fee2e2'"
+           [style.background]="wipeSafetyKeepPayments ? '#f0fdf4' : '#fef2f2'">
+        <span class="rs-num" [style.color]="wipeSafetyKeepPayments ? '#15803d' : '#dc2626'">
+          {{ wipeSafetyKeepPayments ? '✅ TUTTI' : wipeEventsVeroStats.paymentsDeleted }}
+        </span>
+        <span class="rs-label" [style.color]="wipeSafetyKeepPayments ? '#166534' : '#b91c1c'">
+          💰 Storico pagamenti: {{ wipeSafetyKeepPayments ? 'MANTENUTO (consigliato!)' : 'CANCELLATO (pericolo!)' }}
+        </span>
+      </div>
+    </div>
+
+    <!-- 3 CHECKBOX SAFETY -->
+    <div class="wipe-safety-form" style="margin-top:22px;padding:18px 20px;border:2px dashed #fca5a5;border-radius:14px;background:#fff1f2;">
+      <h5 style="margin:0 0 14px;color:#991b1b;font-size:16px;">
+        🛟 LIVELLO 1: Attiva questi toggle prima di continuare
+      </h5>
+
+      <label class="wipe-safety-check wipe-safety-check--main"
+             [class.is-checked]="wipeSafetyConfirm"
+             style="display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:12px;cursor:pointer;user-select:none;margin-bottom:14px;transition:all .15s;background:#fff;border:2px solid #fecaca;">
+        <input type="checkbox"
+               [checked]="wipeSafetyConfirm"
+               (change)="wipeSafetyConfirm = !wipeSafetyConfirm; _refreshWipeEventsStats();"
+               style="margin-top:4px;transform:scale(1.35);accent-color:#dc2626;">
+        <div>
+          <div style="color:#991b1b;font-weight:800;font-size:15.5px;line-height:1.35;">
+            ☠️ SÌ, sono consapevole e voglio davvero cancellare TUTTI gli eventi
+            <span *ngIf="!wipeSafetyKeepFuture"> PASSATI E FUTURI</span>
+            <span *ngIf="wipeSafetyKeepFuture"> elencati sopra come "CHE VERRANNO CANCELLATI"</span>
+            dal database locale dell'app.
+          </div>
+          <div style="color:#7f1d1d;font-size:13.5px;margin-top:6px;line-height:1.5;">
+            So che, salvo il file JSON di backup che mi scaricherà l'app,
+            non c'è modo di recuperarli. &nbsp; <em>(ATTIVA per sbloccare il pulsante)</em>
+          </div>
+        </div>
+      </label>
+
+      <div class="wipe-safety-toggles"
+           style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <label class="wipe-safety-check wipe-safety-check--good"
+               [class.is-checked]="wipeSafetyKeepFuture"
+               style="display:flex;align-items:flex-start;gap:10px;padding:14px;border-radius:12px;cursor:pointer;user-select:none;background:#fff;border:2px solid #86efac;">
+          <input type="checkbox"
+                 [checked]="wipeSafetyKeepFuture"
+                 (change)="wipeSafetyKeepFuture = !wipeSafetyKeepFuture; _refreshWipeEventsStats();"
+                 style="margin-top:3px;transform:scale(1.2);accent-color:#16a34a;">
+          <div>
+            <div style="color:#166534;font-weight:800;font-size:14.5px;line-height:1.3;">
+              ✅ <u>Consigliato ON:</u> Mantieni eventi da OGGI in poi
+            </div>
+            <div style="color:#15803d;font-size:13px;margin-top:4px;line-height:1.45;">
+              Eventi già programmati per domani e oltre RIMANGONO;
+              solo quelli PASSATI vengono eliminati.
+              <em>Spegni solo se vuoi svuotare TUTTO.</em>
+            </div>
+          </div>
+        </label>
+
+        <label class="wipe-safety-check wipe-safety-check--good"
+               [class.is-checked]="wipeSafetyKeepPayments"
+               style="display:flex;align-items:flex-start;gap:10px;padding:14px;border-radius:12px;cursor:pointer;user-select:none;background:#fff;border:2px solid #86efac;">
+          <input type="checkbox"
+                 [checked]="wipeSafetyKeepPayments"
+                 (change)="wipeSafetyKeepPayments = !wipeSafetyKeepPayments; _refreshWipeEventsStats();"
+                 style="margin-top:3px;transform:scale(1.2);accent-color:#16a34a;">
+          <div>
+            <div style="color:#166534;font-weight:800;font-size:14.5px;line-height:1.3;">
+              ✅ <u>Consigliato ON:</u> Mantieni storico PAGAMENTI
+            </div>
+            <div style="color:#15803d;font-size:13px;margin-top:4px;line-height:1.45;">
+              I pagamenti che hai ricevuto (€ incassato, date e note) RIMANGONO TUTTI.
+              <em>Spegni SOLO se vuoi azzerare anche il salvadanaio!</em>
+            </div>
+          </div>
+        </label>
+      </div>
+
+      <div style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <button type="button"
+                class="btn-primary"
+                style="background:linear-gradient(135deg,#374151,#475569);border:2px solid #374151;"
+                (click)="onEsportaBackupOraClick()">
+          🛟 Backup completo JSON ORA (senza cancellare niente)
+        </button>
+        <small style="color:#64748b;max-width:460px;line-height:1.5;">
+          Clicca qui per esercitarti e vedere come viene scaricato il file JSON
+          (in /Download). Così ti abitui prima di cancellare!
+        </small>
+      </div>
+    </div>
+
+    <div class="gcal-reset-actions" style="margin-top:24px;">
+      <button
+        type="button"
+        class="btn-primary"
+        style="background:linear-gradient(135deg,#dc2626 0%,#b91c1c 100%);border:2px solid #b91c1c;color:#fff;"
+        (click)="onWipeLocalEventsClick()"
+        [disabled]="wipeEventsVeroRunning || !wipeSafetyConfirm">
+        <span *ngIf="!wipeEventsVeroRunning">
+          💥💥💥 CANCELLA {{ wipeEventsVeroStats.eventsDeleted }} EVENTI (con 3 conferme + backup JSON)
+        </span>
+        <span *ngIf="wipeEventsVeroRunning">
+          ⏳ Download backup JSON + Cancellazione… attendere
+        </span>
+      </button>
+
+      <p class="gcal-reset-hint" style="color:#b91c1c;margin-top:14px;">
+        ⚠️ <strong>Pulsante ATTIVO solo se hai spuntato la checkbox principale.</strong>
+        &nbsp;Dopo il click, uscirai con 3 finestre di conferma + ti verrà scaricato
+        subito il backup JSON. &nbsp;
+        <em>Se non compare alcun file in Download → annulla l'ultima conferma!</em>
+      </p>
+    </div>
+
+    <p class="gcal-message gcal-message--multiline"
+       *ngIf="wipeEventsVeroMessage"
+       [class.is-error]="wipeEventsVeroIsError"
+       [style.whiteSpace]="'pre-line'">
+      {{ wipeEventsVeroMessage }}
     </p>
   </section>
 </section>

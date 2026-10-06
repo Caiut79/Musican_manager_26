@@ -270,7 +270,7 @@ export class ReportsComponent implements OnInit {
 
   // ─── Search
   onSearchChange(): void {
-    const q = this.searchQuery.trim().toLowerCase();
+    const q = `${this.searchQuery || ''}`.trim().toLowerCase();
     if (q.length < 2) { this.searchResults = []; return; }
     const results: SearchResultRow[] = [];
 
@@ -622,8 +622,8 @@ export class ReportsComponent implements OnInit {
     if (bands.length) return [...new Set(bands)];
     const contact = this.contacts.find(ct => ct.id === c.contactId && ct.type === 'band');
     if (contact?.displayName) return [contact.displayName];
-    if (c.venue?.trim()) return [c.venue.trim()];
-    if (c.title?.trim()) return [c.title.trim()];
+    if (`${c.venue || ''}`.trim()) return [`${c.venue || ''}`.trim()];
+    if (`${c.title || ''}`.trim()) return [`${c.title || ''}`.trim()];
     return ['Gruppo non definito'];
   }
 

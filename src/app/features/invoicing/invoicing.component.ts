@@ -295,8 +295,8 @@ export class InvoicingComponent implements OnInit {
     this.error = '';
     const number = `${this.draft.number || ''}`.trim();
     if (!number) { this.error = 'Inserisci numero fattura'; return; }
-    if (!this.draft.customer.displayName.trim()) { this.error = 'Inserisci intestatario cliente'; return; }
-    if (this.draftCustomerType === 'b2b' && !this.draft.customer.vatNumber.trim()) {
+    if (!`${this.draft.customer.displayName || ''}`.trim()) { this.error = 'Inserisci intestatario cliente'; return; }
+    if (this.draftCustomerType === 'b2b' && !`${this.draft.customer.vatNumber || ''}`.trim()) {
       this.error = 'Per cliente B2B inserisci la P.IVA'; return;
     }
     const hasLine = this.draft.lines.some(l => `${l.description || ''}`.trim() && Number(l.quantity || 0) > 0);

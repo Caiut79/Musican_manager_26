@@ -111,9 +111,12 @@
   </div>
 </div>
 
-<!-- ══════════════════════════════════════════ FORM NUOVO CONCERTO -->
+<!-- ══════════════════════════════════════════ FORM NUOVO / MODIFICA CONCERTO -->
 <section class="card form-card" *ngIf="showForm" [formGroup]="form">
-  <h2 class="card-title">Nuovo concerto</h2>
+  <h2 class="card-title" *ngIf="!editingConcertId">Nuovo concerto</h2>
+  <h2 class="card-title edit-mode" *ngIf="editingConcertId">
+    ✎ Modifica concerto
+  </h2>
   <div class="grid">
     <label>Titolo *
       <input type="text" formControlName="title" placeholder="Serata live">
@@ -272,7 +275,17 @@
   </div>
 
   <div class="form-footer">
-    <button type="button" class="btn-primary full-btn" (click)="saveConcert()">Salva concerto</button>
+    <div class="form-footer-btns">
+      <button type="button" class="btn-outline" *ngIf="editingConcertId" (click)="cancelEditConcert(); showForm = false;">
+        Annulla modifiche
+      </button>
+      <button type="button" class="btn-outline" *ngIf="!editingConcertId" (click)="showForm = false;">
+        Annulla
+      </button>
+      <button type="button" class="btn-primary" (click)="saveConcert()">
+        {{ editingConcertId ? '💾 Salva modifiche' : 'Salva concerto' }}
+      </button>
+    </div>
   </div>
 </section>
 
@@ -332,14 +345,30 @@
   </div>
 </section>
 
-<!-- ══════════════════════════════════════════ VIEW TOGGLE -->
-<div class="view-toggle">
-  <button type="button" class="btn-toggle" [class.active]="concertSection === 'attivi'" (click)="setConcertSection('attivi')">
+<!-- ══════════════════════════════════════════ VIEW TOGGLE SEZIONI -->
+<div class="view-toggle" [class.past-section]="concertSection === 'svolti'">
+  <button type="button" class="btn-toggle btn-upcoming"
+          [class.active]="concertSection === 'attivi'"
+          (click)="setConcertSection('attivi')">
     🕒 In programma ({{ activeConcertCount }})
   </button>
-  <button type="button" class="btn-toggle" [class.active]="concertSection === 'svolti'" (click)="setConcertSection('svolti')">
-    ✅ Concerti svolti ({{ pastConcertCount }})
+  <button type="button" class="btn-toggle btn-past"
+          [class.active]="concertSection === 'svolti'"
+          (click)="setConcertSection('svolti')">
+    📚 Concerti Passati / Archivio ({{ pastConcertCount }})
   </button>
+</div>
+
+<!-- Titolo sezione esplicito per maggior chiarezza -->
+<div class="section-title-band" *ngIf="concertSection === 'attivi'">
+  <span class="stb-label attivi">
+    🕒 CONCERTI IN PROGRAMMA — dal più vicino al più lontano
+  </span>
+</div>
+<div class="section-title-band" *ngIf="concertSection === 'svolti'">
+  <span class="stb-label svolti">
+    📚 ARCHIVIO CONCERTI PASSATI — dal più recente al più vecchio
+  </span>
 </div>
 
 <div class="view-toggle">
@@ -517,6 +546,16 @@
         </select>
       </div>
       <div class="action-btns">
+        <button type="button" class="btn-outline btn-sm" (click)="startEditConcert(c)">
+          ✎ Modifica
+        </button>
+        <button type="button" class="btn-sm"
+                [ngClass]="concertPaymentState(c) === 'pagato' ? 'btn-success-outline' : 'btn-primary'"
+                (click)="togglePaidDirect(c, $event)"
+                title="{{ concertPaymentState(c) === 'pagato' ? 'Rimuovi marcatura pagato' : 'Segna come interamente pagato' }}"
+                *ngIf="c.executionStatus === 'effettuato' || c.executionStatus === 'da_fare'">
+          {{ concertPaymentState(c) === 'pagato' ? '✓ Pagato' : '💳 Segna pagato' }}
+        </button>
         <button type="button" class="btn-outline btn-sm" (click)="copyConfirmationLink(c.id)">
           {{ copiedId === c.id ? '✓ Copiato' : '🔗 Link PDF' }}
         </button>

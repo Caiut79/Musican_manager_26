@@ -31,7 +31,14 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { ConfigService } from './config.service';
-import { LocalStorageService, LS } from './local-storage.service';
+import {
+  LocalStorageService,
+  LS,
+  dedupEventsList,
+  readEventsWithBackfill,
+  writeEventsWithTimestamp,
+  eventFullDedupKey,
+} from './local-storage.service';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { Musician } from '../models/musician';
 import { EventDetail } from '../models/event-detail';
@@ -373,7 +380,24 @@ export class SupabaseService {
     if (!this.client) throw new AppError('Client non inizializzato', 'syncEvents');
     if (!(await this.hasAuthenticatedSession())) return;
 
-    const events = this.ls.getArray<EventDetail>(LS.EVENTS);
+    let events = this.ls.getArray<EventDetail>(LS.EVENTS);
+    // 🆕 2026-09-23: PRE-UPSERT DEDUPLICAZIONE DEFINITIVA.
+    // Prima di spedire al server, assicuriamoci che i dup NON esistano nemmeno
+    // nell'array in uscita. Usiamo dedupEventsList (stessa regola vittoria SQL Supabase).
+    // Poi, dopo dedup, assicuriamo anche unicità source_id per onConflict (musician,source_id):
+    //   se per assurdo 2 eventi diversi hanno LO STESSO source_id, teniamo il più recente.
+    events = dedupEventsList(Array.isArray(events) ? events : []);
+    const seenSources = new Map<string, EventDetail>();
+    for (const ev of events) {
+      if (!ev?.id) continue;
+      const ex = seenSources.get(ev.id);
+      if (!ex) { seenSources.set(ev.id, ev); continue; }
+      const exTs = ex.updatedAt || ex.createdAt || '';
+      const evTs = ev.updatedAt || ev.createdAt || '';
+      if (evTs.localeCompare(exTs) >= 0) seenSources.set(ev.id, ev);
+    }
+    events = Array.from(seenSources.values());
+
     const rows = events
       .filter(e => e.type === 'lesson' || e.type === 'concert')
       .map(e => ({
@@ -611,7 +635,7 @@ export class SupabaseService {
 
     const rows = Array.isArray(data) ? data : [];
     const fallbackTs = new Date().toISOString();
-    return rows.map((row: any): EventDetail => ({
+    const remoteEvents: EventDetail[] = rows.map((row: any): EventDetail => ({
       id: `${row?.source_id || row?.id || crypto.randomUUID()}`,
       title: `${row?.title || 'Evento'}`,
       date: `${row?.date || ''}`,
@@ -633,6 +657,62 @@ export class SupabaseService {
       createdAt: `${row?.created_at || fallbackTs}`,
       updatedAt: `${row?.updated_at || row?.created_at || fallbackTs}`
     }));
+
+    // 🆕 2026-09-23: DEDUP + MERGE INTELLIGENTE DEFINITIVO — 3 LIVELLI:
+    //   LIVELLO 1: dedup eventi caricati dal server (difesa, UNIQUE INDEX oramai esiste ma
+    //              comunque non si sa mai con dati vecchi prima della migrazione)
+    //   LIVELLO 2: MERGE col localStorage ATTUALE (readEventsWithBackfill), NON sovrascrivere!
+    //              Per ogni chiave eventFullDedupKey vince: (A) chi ha googleEventId,
+    //              (B) updatedAt più RECENTE, (C) createdAt più RECENTE.
+    //              → Blocca il problema "i dup tornano dal server ogni refresh":
+    //                adesso dati locali più nuovi non vengono persi!
+    //   LIVELLO 3: nuovo dedup finale (dopo merge) + write-back SU localStorage tramite
+    //              writeEventsWithTimestamp che a sua volta applica dedup + timestamp.
+    let remoteDeduped = dedupEventsList(remoteEvents);
+    const localEvents = readEventsWithBackfill();
+    const mergeMap = new Map<string, EventDetail>();
+    for (const loc of localEvents) {
+      if (!loc || typeof loc !== 'object') continue;
+      const k = eventFullDedupKey(loc.date, loc.title, loc.type);
+      const ex = mergeMap.get(k);
+      if (!ex) { mergeMap.set(k, loc); continue; }
+      const wLocal = this._pickWinnerEvent(ex, loc);
+      if (wLocal === loc) mergeMap.set(k, loc);
+    }
+    for (const rem of remoteDeduped) {
+      const k = eventFullDedupKey(rem.date, rem.title, rem.type);
+      const ex = mergeMap.get(k);
+      if (!ex) { mergeMap.set(k, rem); continue; }
+      const wRem = this._pickWinnerEvent(ex, rem);
+      if (wRem === rem) mergeMap.set(k, rem);
+    }
+    const merged = Array.from(mergeMap.values());
+    const mergedDeduped = dedupEventsList(merged);
+    // ✅ Write-back SU localStorage adesso, in modo che UI mostri subito i dati
+    //    "vincitori" più aggiornati. writeEventsWithTimestamp a sua volta ri-deduplica.
+    try {
+      writeEventsWithTimestamp(mergedDeduped);
+      console.info(
+        `%c[SupabaseService] loadEvents merge OK: %d locali + %d remoti → %d eventi (scritti LS)`,
+        'background:#059669;color:#fff;padding:2px 8px;border-radius:4px;',
+        localEvents.length, remoteDeduped.length, mergedDeduped.length
+      );
+    } catch (e) {
+      console.warn('[SupabaseService] loadEvents write-back LS fallito (non bloccante):', e);
+    }
+    return mergedDeduped;
+  }
+
+  /** Helper interno: sceglie vincitore tra 2 eventi (stessa regola dedupe/migrazione SQL).
+   *  Restituisce l'evento vincitore (a o b). Non muta gli oggetti. */
+  private _pickWinnerEvent(a: EventDetail, b: EventDetail): EventDetail {
+    const ag = a?.googleEventId ? 1 : 0;
+    const bg = b?.googleEventId ? 1 : 0;
+    if (bg !== ag) return bg > ag ? b : a;
+    const au = a?.updatedAt || a?.createdAt || '';
+    const bu = b?.updatedAt || b?.createdAt || '';
+    if (au !== bu) return bu.localeCompare(au) >= 0 ? b : a;
+    return (b?.id || '').localeCompare(a?.id || '') >= 0 ? b : a;
   }
 
   async loadExpensesFromSupabase(musicianId: string): Promise<Expense[]> {
@@ -1447,11 +1527,11 @@ export class SupabaseService {
     await this.init();
     if (!musicianCode || !bandCode) return false;
 
-    const codeM = this.normalizeValidMusicianCode(musicianCode.trim().toUpperCase());
+    const codeM = this.normalizeValidMusicianCode(`${musicianCode || ''}`.trim().toUpperCase());
     if (!codeM) return false;
 
-    const codeB   = bandCode.trim().toUpperCase();
-    const display = (musicianName || '').trim() || null;
+    const codeB   = `${bandCode || ''}`.trim().toUpperCase();
+    const display = `${musicianName || ''}`.trim() || null;
     const rows: ArchiveEntity[] = [
       { entity_type: 'musician', entity_code: codeM, display_name: display, linked_code: codeB },
       { entity_type: 'band',     entity_code: codeB, display_name: null,    linked_code: codeM },

@@ -41,6 +41,38 @@ const installRandomUuidFallback = (): void => {
 
 installRandomUuidFallback();
 
+const installSafeTrimGlobal = (): void => {
+  const origTrim = String.prototype.trim as () => string;
+  const origTrimStart = (String.prototype as any).trimStart?.bind(String.prototype) as () => string;
+  const origTrimEnd = (String.prototype as any).trimEnd?.bind(String.prototype) as () => string;
+
+  const safeCoerce = (v: unknown): string => {
+    if (typeof v === 'string') return v;
+    if (v == null) return '';
+    try { return String(v); } catch { return ''; }
+  };
+
+  String.prototype.trim = function safeTrim(): string {
+    try { return origTrim.call(safeCoerce(this)); }
+    catch { return ''; }
+  };
+
+  if (origTrimStart) {
+    (String.prototype as any).trimStart = function safeTrimStart(): string {
+      try { return origTrimStart.call(safeCoerce(this)); }
+      catch { return ''; }
+    };
+  }
+  if (origTrimEnd) {
+    (String.prototype as any).trimEnd = function safeTrimEnd(): string {
+      try { return origTrimEnd.call(safeCoerce(this)); }
+      catch { return ''; }
+    };
+  }
+};
+
+installSafeTrimGlobal();
+
 platformBrowserDynamic()
   .bootstrapModule(AppModule)
   .catch((err: unknown) => console.error(err));

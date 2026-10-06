@@ -71,18 +71,21 @@
         <span class="om-k">Evento</span>
         <span class="om-v">{{ p.title }}</span>
       </div>
-      <div class="om-row">
-        <span class="om-k">Compenso</span>
-        <span class="om-v">{{ p.grossFee | currency:'EUR':'symbol':'1.0-0' }}</span>
-      </div>
-      <div class="om-row">
-        <span class="om-k">Cadenza</span>
-        <span class="om-v">
-          <span class="om-pill" [class.monthly]="p.paymentCadence === 'mensile'">
-            {{ p.paymentCadence === 'mensile' ? ('Mensile • ' + p.monthlySettlement) : 'Saldo immediato' }}
+      <!-- Compenso e Cadenza NASCOSTI se evento è stato marcato Annullato -->
+      <ng-container *ngIf="overdueEventOutcome !== 'annullato'">
+        <div class="om-row">
+          <span class="om-k">Compenso</span>
+          <span class="om-v">{{ p.grossFee | currency:'EUR':'symbol':'1.0-0' }}</span>
+        </div>
+        <div class="om-row">
+          <span class="om-k">Cadenza</span>
+          <span class="om-v">
+            <span class="om-pill" [class.monthly]="p.paymentCadence === 'mensile'">
+              {{ p.paymentCadence === 'mensile' ? ('Mensile • ' + p.monthlySettlement) : 'Saldo immediato' }}
+            </span>
           </span>
-        </span>
-      </div>
+        </div>
+      </ng-container>
 
       <div class="om-block" *ngIf="overdueStep === 'statusAsk'">
         <div class="om-block-title">Com'è andato l'evento?</div>
@@ -170,7 +173,8 @@
             <span class="cal-day-num">{{ c.day }}</span>
             <div class="cal-chips">
               <span class="cal-chip" *ngFor="let e of c.events.slice(0, 2)"
-                    [ngClass]="chipClasses(e)">
+                    [ngClass]="chipClasses(e).concat(e.date < today ? 'past-event' : '')"
+                    (click)="openEventDetail(e.id, $event)">
               <span class="cal-chip-title">{{ e.title }}</span>
               <span class="cal-chip-sub" *ngIf="eventGroupLabel(e)">{{ eventGroupLabel(e) }}</span>
             </span>
@@ -289,9 +293,11 @@
         <div class="dcp-ok" *ngIf="quickCreateDone">✓ {{ quickCreateLabel }}</div>
         <div class="dcp-existing" *ngIf="eventsForSelectedDate().length">
           <div class="dcp-existing-title">Eventi del giorno</div>
-          <div class="dcp-existing-row" *ngFor="let ev of eventsForSelectedDate()">
-            <span>{{ ev.title }} • {{ ev.timeStart || 'orario libero' }}</span>
-            <button type="button" class="dcp-remove" (click)="deleteEventFromDashboard(ev.id)">Elimina</button>
+          <div class="dcp-existing-row" *ngFor="let ev of eventsForSelectedDate()"
+               (click)="openEventDetail(ev.id, $event)">
+            <span class="dcp-existing-row-title">{{ ev.title }} • {{ ev.timeStart || 'orario libero' }}</span>
+            <button type="button" class="dcp-remove"
+                    (click)="deleteEventFromDashboard(ev.id); $event.stopPropagation();">Elimina</button>
           </div>
         </div>
       </div>
@@ -390,4 +396,166 @@
     </div>
   </aside>
 
+</div>
+
+<!-- ══════════════════════════════════════════ MODALE DETTAGLIO EVENTO -->
+<div class="detail-backdrop" *ngIf="showEventDetail" (click)="closeEventDetail()">
+  <div class="detail-modal" (click)="$event.stopPropagation()" *ngIf="selectedEventFull">
+    <div class="detail-header">
+      <div>
+        <div class="detail-kicker">
+          {{ detailTypeLabel(selectedEventFull.type) }} · {{ detailStatusLabel(selectedEventFull.status) }}
+        </div>
+        <h2 class="detail-title">{{ selectedEventFull.title }}</h2>
+        <div class="detail-sub">
+          📅 {{ detailFormatDate(selectedEventFull.date) }}
+          <span *ngIf="selectedEventFull.timeStart"> · ⏰ {{ selectedEventFull.timeStart }}</span>
+          <span *ngIf="selectedEventFull.timeEnd"> - {{ selectedEventFull.timeEnd }}</span>
+        </div>
+      </div>
+      <button type="button" class="detail-close" (click)="closeEventDetail()">✕</button>
+    </div>
+
+    <!-- ===== MODALITÀ VISUALIZZAZIONE ===== -->
+    <div class="detail-body" *ngIf="!editMode">
+      <div class="detail-grid">
+        <div class="detail-row" *ngIf="selectedEventFull.venue || selectedEventFull.address">
+          <span class="dr-label">📍 Location</span>
+          <span class="dr-value">
+            {{ selectedEventFull.venue || '' }}
+            <span *ngIf="selectedEventFull.venue && selectedEventFull.address"> · </span>
+            {{ selectedEventFull.address || '' }}
+          </span>
+        </div>
+        <div class="detail-row" *ngIf="selectedEventFull.grossFee > 0 || selectedEventFull.netFee > 0">
+          <span class="dr-label">💰 Compensi</span>
+          <span class="dr-value">
+            <span *ngIf="selectedEventFull.grossFee > 0">{{ selectedEventFull.grossFee | currency:'EUR':'symbol':'1.0-0' }} lordo</span>
+            <span *ngIf="selectedEventFull.grossFee > 0 && selectedEventFull.netFee > 0"> · </span>
+            <span *ngIf="selectedEventFull.netFee > 0">{{ selectedEventFull.netFee | currency:'EUR':'symbol':'1.0-0' }} netto</span>
+            <span *ngIf="selectedEventFull.compensoType" class="comptype-inline" [ngClass]="selectedEventFull.compensoType">
+              · {{ detailCompensoLabel(selectedEventFull.compensoType) }}
+            </span>
+          </span>
+        </div>
+        <div class="detail-row" *ngIf="selectedEventFull.band && selectedEventFull.band.length > 0">
+          <span class="dr-label">🎸 Formazione ({{ selectedEventFull.band.length }})</span>
+          <span class="dr-value">
+            <span class="band-chip" *ngFor="let m of selectedEventFull.band">
+              {{ m.name }}<span *ngIf="m.instrument"> · {{ m.instrument }}</span>
+            </span>
+          </span>
+        </div>
+        <div class="detail-row" *ngIf="selectedEventFull.notes">
+          <span class="dr-label">📝 Note</span>
+          <span class="dr-value">{{ selectedEventFull.notes }}</span>
+        </div>
+      </div>
+
+      <div class="detail-nav" *ngIf="selectedEventFull.venue || selectedEventFull.address">
+        <button type="button" class="nav-btn waze" (click)="detailOpenNav('waze')">🧭 Waze</button>
+        <button type="button" class="nav-btn google" (click)="detailOpenNav('google')">🗺 Google Maps</button>
+        <button type="button" class="nav-btn apple" (click)="detailOpenNav('apple')">🍎 Apple Maps</button>
+      </div>
+    </div>
+
+    <!-- ===== MODALITÀ MODIFICA ===== -->
+    <div class="detail-body" *ngIf="editMode" [formGroup]="detailForm">
+      <div class="detail-form-grid">
+        <label class="span-2">
+          Titolo evento *
+          <input type="text" formControlName="title">
+        </label>
+        <label>
+          Data *
+          <input type="date" formControlName="date">
+        </label>
+        <label>
+          Tipo *
+          <select formControlName="type">
+            <option *ngIf="isTeacherProfile" value="lesson">Lezione</option>
+            <option *ngIf="isMusicianProfile" value="concert">Concerto</option>
+            <option *ngIf="isDjProfile" value="dj_set">DJ Set</option>
+            <option value="rehearsal">Prova</option>
+            <option value="other">Altro</option>
+          </select>
+        </label>
+        <label>
+          Ora inizio *
+          <input type="time" formControlName="timeStart">
+        </label>
+        <label>
+          Ora fine
+          <input type="time" formControlName="timeEnd">
+        </label>
+        <label>
+          Locale / Venue
+          <input type="text" formControlName="venue">
+        </label>
+        <label>
+          Indirizzo
+          <input type="text" formControlName="address">
+        </label>
+        <label>
+          Compenso lordo (€)
+          <input type="number" formControlName="grossFee" min="0" step="10">
+        </label>
+        <label>
+          Compenso netto (€)
+          <input type="number" formControlName="netFee" min="0" step="10">
+        </label>
+        <label class="span-2">
+          Tipo compenso
+          <select formControlName="compensoType">
+            <option value="fuori_fattura">💵 Fuori fattura (contanti/privato)</option>
+            <option value="in_fattura">🧾 In fattura (fattura emessa)</option>
+          </select>
+        </label>
+        <label class="span-2">
+          Stato
+          <select formControlName="status">
+            <option value="confirmed">Confermato</option>
+            <option value="pending">In attesa</option>
+            <option value="cancelled">Annullato</option>
+          </select>
+        </label>
+        <label class="span-2">
+          Note
+          <textarea rows="2" formControlName="notes"></textarea>
+        </label>
+      </div>
+
+      <div class="detail-band-section">
+        <div class="band-header-row">
+          <h4>🎸 Formazione / Band</h4>
+          <button type="button" class="btn-outline btn-sm" (click)="addDetailBandMember()">+ Aggiungi musicista</button>
+        </div>
+        <div class="band-list-form" [formArrayName]="'band'">
+          <div class="band-member-row" *ngFor="let m of detailBandArray.controls; index as i" [formGroupName]="i">
+            <input type="text" formControlName="name" placeholder="Nome musicista">
+            <input type="text" formControlName="instrument" placeholder="Strumento">
+            <button type="button" class="btn-remove-small" (click)="removeDetailBandMember(i)" title="Rimuovi">✕</button>
+          </div>
+        </div>
+        <p class="band-empty-hint" *ngIf="detailBandArray.length === 0">Nessun musicista aggiunto. Puoi aggiungerli quando vuoi.</p>
+      </div>
+    </div>
+
+    <!-- ===== BARRA AZIONI SEMPRE VISIBILE ===== -->
+    <div class="detail-actions">
+      <div class="actions-left">
+        <button type="button" class="btn-danger" *ngIf="!editMode" (click)="deleteDetailEvent()">🗑 Elimina</button>
+      </div>
+      <div class="actions-right">
+        <ng-container *ngIf="!editMode">
+          <button type="button" class="btn-outline" (click)="closeEventDetail()">Chiudi</button>
+          <button type="button" class="btn-primary" (click)="toggleEdit()">✎ Modifica</button>
+        </ng-container>
+        <ng-container *ngIf="editMode">
+          <button type="button" class="btn-outline" (click)="toggleEdit()">Annulla modifiche</button>
+          <button type="button" class="btn-primary" (click)="saveDetail()">💾 Salva modifiche</button>
+        </ng-container>
+      </div>
+    </div>
+  </div>
 </div>

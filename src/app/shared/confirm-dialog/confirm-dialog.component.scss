@@ -1,0 +1,86 @@
+/* Modale di conferma condivisa — coerenza visiva con la Rubrica */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-toast);
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal {
+  width: min(440px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 22px;
+
+  h3 {
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 0 0 10px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text);
+  }
+}
+
+.modal-hint {
+  background: var(--clr-warning-light);
+  border: 1px solid var(--clr-warning);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--text);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.btn-primary,
+.btn-outline,
+.btn-danger {
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.btn-primary {
+  border: 1px solid var(--clr-primary);
+  background: var(--clr-primary);
+  color: #fff;
+
+  &:hover { background: var(--clr-primary-hover); border-color: var(--clr-primary-hover); }
+}
+
+.btn-outline {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+
+  &:hover { border-color: var(--border-focus); color: var(--clr-primary); background: var(--clr-primary-soft); }
+}
+
+.btn-danger {
+  border: 1px solid var(--clr-danger);
+  background: var(--clr-danger);
+  color: #fff;
+
+  &:hover { background: #b91c1c; border-color: #b91c1c; }
+}

@@ -1,0 +1,14 @@
+<!-- Modale di conferma condivisa -->
+<div class="modal-backdrop" *ngIf="open" (click)="cancelled.emit()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" (click)="$event.stopPropagation()">
+    <h3 id="confirm-dialog-title">{{ title }}</h3>
+    <p [innerHTML]="message"></p>
+    <p class="modal-hint" *ngIf="hint">{{ hint }}</p>
+    <div class="modal-actions">
+      <button type="button" class="btn-outline" (click)="cancelled.emit()">{{ cancelLabel }}</button>
+      <button type="button" [ngClass]="danger ? 'btn-danger' : 'btn-primary'" (click)="confirmed.emit()">
+        {{ confirmLabel }}
+      </button>
+    </div>
+  </div>
+</div>

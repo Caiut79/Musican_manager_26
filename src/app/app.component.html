@@ -1,10 +1,4 @@
 <ng-container *ngIf="!isPublicRoute(); else registerLayout">
-  <div class="app-shell-backdrop" aria-hidden="true">
-    <span class="app-shell-orb orb-a"></span>
-    <span class="app-shell-orb orb-b"></span>
-    <span class="app-shell-grid"></span>
-  </div>
-
   <app-sidebar
     [collapsed]="sidebarCollapsed"
     [mobileOpen]="mobileMenuOpen"
@@ -53,10 +47,6 @@
 
 <ng-template #registerLayout>
   <section class="register-shell" aria-label="Registrazione musicista">
-    <div class="register-shell-backdrop" aria-hidden="true">
-      <span class="register-orb register-orb-a"></span>
-      <span class="register-orb register-orb-b"></span>
-    </div>
     <router-outlet></router-outlet>
   </section>
 </ng-template>

@@ -1,6 +1,7 @@
 import { Component, HostListener, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { provinceCodeFromAddressLabel, regionNameFromProvinceCode } from '../../core/italian-geo';
-import { readEventsWithBackfill, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill } from '../../core/local-storage.service';
 
 // Helper per parsing JSON sicuro da localStorage
 function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
@@ -17,6 +18,7 @@ type ConcertRecord = {
   contactId?: string | null;
   paymentCadence?: 'prestazione' | 'mensile';
   monthlySettlement?: 'acconto' | 'bonifico';
+  deletedAt?: string;
 };
 
 type TeachingSession = {
@@ -24,14 +26,16 @@ type TeachingSession = {
   studentId?: string | null; schoolId?: string | null;
   paymentCadence?: 'prestazione' | 'mensile';
   monthlySettlement?: 'acconto' | 'bonifico';
+  deletedAt?: string;
 };
 
 type ExpenseRecord = {
   date: string; totalExpense: number;
   description?: string; from?: string; to?: string;
+  deletedAt?: string;
 };
 
-type ContactRecord  = { id: string; displayName: string; type: 'band' | 'school' | 'student' };
+type ContactRecord  = { id: string; displayName: string; type: 'band' | 'school' | 'student'; deletedAt?: string };
 type StudentRecord  = { id: string; fullName: string };
 type SchoolRecord   = { id: string; name: string };
 
@@ -87,6 +91,8 @@ type BookingStatsPoint = { ym: string; label: string; views: number };
 
 @Component({
   selector: 'app-reports',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './reports.component.html',
   styleUrls: ['./reports.component.scss']
 })
@@ -619,12 +625,24 @@ export class ReportsComponent implements OnInit {
 
   private resolveConcertGroups(c: ConcertRecord): string[] {
     const bands = (c.bands || []).map(x => `${x || ''}`.trim()).filter(Boolean);
-    if (bands.length) return [...new Set(bands)];
+    if (bands.length) return [...new Set(bands.map(b => this.markDeleted(b, 'band')))];
     const contact = this.contacts.find(ct => ct.id === c.contactId && ct.type === 'band');
-    if (contact?.displayName) return [contact.displayName];
+    if (contact?.displayName) {
+      return [contact.deletedAt ? `${contact.displayName} (contatto eliminato)` : contact.displayName];
+    }
     if (`${c.venue || ''}`.trim()) return [`${c.venue || ''}`.trim()];
     if (`${c.title || ''}`.trim()) return [`${c.title || ''}`.trim()];
     return ['Gruppo non definito'];
+  }
+
+  // Se un contatto con questo nome è stato eliminato (soft delete) lo segnala in reportistica
+  private markDeleted(label: string, type: 'band' | 'school' | 'student'): string {
+    const key = `${label || ''}`.trim().toLowerCase();
+    if (!key) return label;
+    const deleted = this.contacts.some(c =>
+      c.type === type && !!c.deletedAt && `${c.displayName || ''}`.trim().toLowerCase() === key
+    );
+    return deleted ? `${label} (contatto eliminato)` : label;
   }
 
   private resolveConcertLocation(c: ConcertRecord): string {
@@ -643,7 +661,7 @@ export class ReportsComponent implements OnInit {
     const names = new Map(this.students.map(s => [s.id, s.fullName]));
     const agg   = new Map<string, { count: number; total: number }>();
     for (const s of teaching) {
-      const label = names.get(`${s.studentId || ''}`) || 'Allievo non definito';
+      const label = this.markDeleted(names.get(`${s.studentId || ''}`) || 'Allievo non definito', 'student');
       const cur   = agg.get(label) || { count: 0, total: 0 };
       cur.count += 1; cur.total += Number(s.compensation || 0);
       agg.set(label, cur);
@@ -655,7 +673,7 @@ export class ReportsComponent implements OnInit {
     const names = new Map(this.schools.map(s => [s.id, s.name]));
     const agg   = new Map<string, { count: number; total: number }>();
     for (const s of teaching) {
-      const label = names.get(`${s.schoolId || ''}`) || 'Lezioni private';
+      const label = this.markDeleted(names.get(`${s.schoolId || ''}`) || 'Lezioni private', 'school');
       const cur   = agg.get(label) || { count: 0, total: 0 };
       cur.count += 1; cur.total += Number(s.compensation || 0);
       agg.set(label, cur);
@@ -823,7 +841,8 @@ export class ReportsComponent implements OnInit {
   private readConcerts(): ConcertRecord[] {
     const raw = safeParse<any[]>(localStorage.getItem('mm_concerts'), []);
     if (!Array.isArray(raw)) return [];
-    return raw.map((x: any): ConcertRecord => ({
+    // Esclude i record con soft delete: non devono pesare sui report attivi
+    return raw.filter((x: any) => !x?.deletedAt).map((x: any): ConcertRecord => ({
       id:           `${x?.id || ''}` || crypto.randomUUID(),
       date:         `${x?.date || ''}`,
       agreedFee:    Number(x?.agreedFee || 0),
@@ -841,7 +860,8 @@ export class ReportsComponent implements OnInit {
   private readTeachingSessions(): TeachingSession[] {
     const raw = safeParse<any[]>(localStorage.getItem('mm_teaching_sessions'), []);
     if (!Array.isArray(raw)) return [];
-    return raw.map((x: any): TeachingSession => ({
+    // Esclude le sessioni con soft delete: non devono pesare sui report attivi
+    return raw.filter((x: any) => !x?.deletedAt).map((x: any): TeachingSession => ({
       id:           `${x?.id || ''}` || crypto.randomUUID(),
       date:         `${x?.date || ''}`,
       compensation: Number(x?.compensation || 0),
@@ -855,7 +875,8 @@ export class ReportsComponent implements OnInit {
   private readExpenses(): ExpenseRecord[] {
     const raw = safeParse<any[]>(localStorage.getItem('mm_expenses'), []);
     if (!Array.isArray(raw)) return [];
-    return raw.map((x: any): ExpenseRecord => ({
+    // Esclude le spese con soft delete: non devono pesare sui report attivi
+    return raw.filter((x: any) => !x?.deletedAt).map((x: any): ExpenseRecord => ({
       date:         `${x?.date || ''}`,
       totalExpense: Number(x?.totalExpense || 0),
       description:  `${x?.description || ''}`.trim() || undefined,
@@ -883,7 +904,8 @@ export class ReportsComponent implements OnInit {
 
   private buildEventTypeIndex(): Map<string, 'concert' | 'dj_set' | 'lesson' | 'other'> {
     const map    = new Map<string, 'concert' | 'dj_set' | 'lesson' | 'other'>();
-    const events = readEventsForDisplay();
+    // Indice tipo-evento su TUTTI gli eventi, altrimenti le transazioni su eventi vecchi risultano 'other'
+    const events = readEventsWithBackfill();
     if (!Array.isArray(events)) return map;
     for (const e of events) {
       const id = `${e?.id || ''}`.trim(); if (!id) continue;

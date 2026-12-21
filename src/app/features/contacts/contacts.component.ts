@@ -4,6 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../../core/supabase.service';
 import { formatItalianAddressLabel, italianAddressTypeScore } from '../../core/italian-geo';
 
+// Helper per parsing JSON sicuro da localStorage
+function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try { return JSON.parse(raw) as T; }
+  catch { return fallback; }
+}
+
 type ContactType = 'band' | 'school' | 'student';
 type PaymentCadence = 'prestazione' | 'mensile';
 type MonthlySettlement = 'acconto' | 'bonifico';
@@ -41,9 +48,23 @@ type ContactEntry = {
   consentDocumentDataUrl: string;
   notes: string;
   createdAt: string;
+  // Data di eliminazione (soft delete): se valorizzata il contatto resta in archivio
+  // per la reportistica ma viene nascosto dalla rubrica
+  deletedAt: string;
 };
 
 type ContactAddressField = 'positionCity' | 'positionAddress' | 'billingCity' | 'billingCountry';
+
+// Riepilogo delle attività collegate a un contatto (utile prima della rimozione)
+type LinkedActivities = { concerts: number; lessons: number; total: number };
+
+// Stato della modale di conferma rimozione/eliminazione
+type DeleteConfirmState = {
+  open: boolean;
+  step: 'confirm' | 'definitive';
+  contact: ContactEntry | null;
+  linked: LinkedActivities;
+};
 
 @Component({
   selector: 'app-contacts',
@@ -62,6 +83,8 @@ export class ContactsComponent implements OnInit, OnDestroy {
   filterPriorityMin = 1;
   filterCity = '';
   showCreateForm = false;
+  editingId: string | null = null;
+  confirmState: DeleteConfirmState = this.defaultConfirmState();
   syncMessage = '';
   positionCitySuggestions: string[] = [];
   positionAddressSuggestions: string[] = [];
@@ -106,6 +129,7 @@ export class ContactsComponent implements OnInit, OnDestroy {
   }
 
   openNewContactForm(): void {
+    this.editingId = null;
     this.form = this.defaultForm();
     this.formError = '';
     this.showCreateForm = true;
@@ -113,6 +137,24 @@ export class ContactsComponent implements OnInit, OnDestroy {
 
   closeNewContactForm(): void {
     this.showCreateForm = false;
+    this.editingId = null;
+    this.formError = '';
+  }
+
+  // Vero quando il form è aperto in modifica di un contatto esistente
+  get isEditing(): boolean {
+    return !!this.editingId;
+  }
+
+  // Apre il form precompilato per modificare il contatto selezionato
+  editContact(contact: ContactEntry): void {
+    this.editingId = contact.id;
+    this.form = { ...this.defaultForm(), ...contact };
+    this.formError = '';
+    this.showCreateForm = true;
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   saveContact(): void {
@@ -129,10 +171,51 @@ export class ContactsComponent implements OnInit, OnDestroy {
         return;
       }
     }
-    const next: ContactEntry = {
-      id: crypto.randomUUID(),
+
+    const base = this.buildEntryFromForm();
+    const editingId = this.editingId;
+
+    if (editingId) {
+      // Modifica: aggiorna la voce esistente mantenendo id, data di creazione e stato consenso
+      const index = this.contacts.findIndex(c => c.id === editingId);
+      if (index >= 0) {
+        const previous = this.contacts[index];
+        this.contacts[index] = {
+          ...base,
+          id: previous.id,
+          createdAt: previous.createdAt || base.createdAt,
+          privacyConsentAccepted: previous.privacyConsentAccepted,
+          deletedAt: previous.deletedAt
+        };
+      }
+      this.editingId = null;
+    } else {
+      // Nuovo contatto
+      this.contacts.unshift({
+        ...base,
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    this.contacts = this.sortContacts(this.contacts);
+    const persisted = this.persistContacts();
+    void this.syncContactsSafe(!persisted);
+    this.form = this.defaultForm();
+    this.showCreateForm = false;
+    this.saved = true;
+    if (!persisted) {
+      this.syncMessage = 'Contatto salvato senza cache locale stabile • disponibile via sincronizzazione remota';
+    }
+    setTimeout(() => (this.saved = false), 1500);
+  }
+
+  // Normalizza i valori del form in una voce contatto (id/date gestiti dal chiamante)
+  private buildEntryFromForm(): ContactEntry {
+    return {
+      id: '',
       type: this.form.type,
-      displayName: name,
+      displayName: `${this.form.displayName || ''}`.trim(),
       positionCity: `${this.form.positionCity || ''}`.trim(),
       positionAddress: `${this.form.positionAddress || ''}`.trim(),
       phone: `${this.form.phone || ''}`.trim(),
@@ -161,35 +244,120 @@ export class ContactsComponent implements OnInit, OnDestroy {
       consentDocumentName: `${this.form.consentDocumentName || ''}`.trim(),
       consentDocumentDataUrl: `${this.form.consentDocumentDataUrl || ''}`,
       notes: `${this.form.notes || ''}`.trim(),
-      createdAt: new Date().toISOString()
+      createdAt: '',
+      deletedAt: ''
     };
-    this.contacts.unshift(next);
-    this.contacts = this.sortContacts(this.contacts);
-    const persisted = this.persistContacts();
-    void this.syncContactsSafe(!persisted);
-    this.form = this.defaultForm();
-    this.showCreateForm = false;
-    this.saved = true;
-    if (!persisted) {
-      this.syncMessage = 'Contatto salvato senza cache locale stabile • disponibile via sincronizzazione remota';
-    }
-    setTimeout(() => (this.saved = false), 1500);
   }
 
-  removeContact(id: string): void {
-    this.contacts = this.contacts.filter(x => x.id !== id);
+  // ─── Rimozione con conferma ───────────────────────────────────────────────
+  // Apre la modale di conferma; se il contatto ha attività collegate il flusso
+  // prevede un secondo passaggio per l'eliminazione definitiva
+  requestRemove(contact: ContactEntry): void {
+    const linked = this.countLinkedActivities(contact);
+    this.confirmState = { open: true, step: 'confirm', contact, linked };
+  }
+
+  // Prosegue dal primo step: se non ci sono attività collegate rimuove subito,
+  // altrimenti passa alla conferma di eliminazione definitiva
+  proceedRemove(): void {
+    if (this.confirmState.linked.total > 0) {
+      this.confirmState = { ...this.confirmState, step: 'definitive' };
+      return;
+    }
+    this.finalizeRemove(false);
+  }
+
+  // Eliminazione definitiva: marca il contatto come eliminato (soft delete)
+  confirmDefinitiveRemove(): void {
+    this.finalizeRemove(true);
+  }
+
+  closeConfirmModal(): void {
+    this.confirmState = this.defaultConfirmState();
+  }
+
+  private finalizeRemove(definitive: boolean): void {
+    const contact = this.confirmState.contact;
+    if (!contact) {
+      this.closeConfirmModal();
+      return;
+    }
+    if (definitive) {
+      // Soft delete: resta in archivio per la reportistica come "contatto eliminato"
+      this.contacts = this.contacts.map(c =>
+        c.id === contact.id ? { ...c, deletedAt: new Date().toISOString() } : c
+      );
+    } else {
+      // Rimozione semplice: nessuna attività collegata, si può togliere del tutto
+      this.contacts = this.contacts.filter(c => c.id !== contact.id);
+    }
     const persisted = this.persistContacts();
     void this.syncContactsSafe(!persisted);
+    this.closeConfirmModal();
+  }
+
+  // Conta concerti e lezioni collegati al contatto (per id o per nome)
+  private countLinkedActivities(contact: ContactEntry): LinkedActivities {
+    const norm = (v: unknown) => `${v ?? ''}`.trim().toLowerCase();
+    const name = norm(contact.displayName);
+
+    const concerts = safeParse<any[]>(localStorage.getItem('mm_concerts'), []);
+    const sessions = safeParse<any[]>(localStorage.getItem('mm_teaching_sessions'), []);
+    const schools = safeParse<any[]>(localStorage.getItem('mm_teaching_schools'), []);
+    const students = safeParse<any[]>(localStorage.getItem('mm_teaching_students'), []);
+
+    let concertCount = 0;
+    if (Array.isArray(concerts)) {
+      concertCount = concerts.filter((c: any) =>
+        `${c?.contactId || ''}` === contact.id ||
+        (Array.isArray(c?.bands) && c.bands.some((b: any) => norm(b) === name))
+      ).length;
+    }
+
+    let lessonCount = 0;
+    if (Array.isArray(sessions)) {
+      if (contact.type === 'school') {
+        const ids = new Set(
+          (Array.isArray(schools) ? schools : [])
+            .filter((s: any) => norm(s?.name) === name)
+            .map((s: any) => `${s?.id || ''}`)
+        );
+        lessonCount = sessions.filter((s: any) =>
+          ids.has(`${s?.schoolId || ''}`) || `${s?.contactId || ''}` === contact.id
+        ).length;
+      } else if (contact.type === 'student') {
+        const ids = new Set(
+          (Array.isArray(students) ? students : [])
+            .filter((s: any) => norm(s?.fullName) === name)
+            .map((s: any) => `${s?.id || ''}`)
+        );
+        lessonCount = sessions.filter((s: any) =>
+          ids.has(`${s?.studentId || ''}`) || `${s?.contactId || ''}` === contact.id
+        ).length;
+      }
+    }
+
+    return { concerts: concertCount, lessons: lessonCount, total: concertCount + lessonCount };
+  }
+
+  private defaultConfirmState(): DeleteConfirmState {
+    return { open: false, step: 'confirm', contact: null, linked: { concerts: 0, lessons: 0, total: 0 } };
   }
 
   get filteredContacts(): ContactEntry[] {
     const cityNeedle = this.filterCity.trim().toLowerCase();
     return this.contacts.filter(c => {
+      if (c.deletedAt) return false;
       if (this.filterType !== 'all' && c.type !== this.filterType) return false;
       if (c.priority < this.filterPriorityMin) return false;
       if (!cityNeedle) return true;
       return (c.positionCity || '').toLowerCase().includes(cityNeedle);
     });
+  }
+
+  // Numero di contatti eliminati (soft delete) mantenuti per la reportistica
+  get deletedContactsCount(): number {
+    return this.contacts.filter(c => !!c.deletedAt).length;
   }
 
   get pendingMinorConsentsCount(): number {
@@ -323,7 +491,7 @@ export class ContactsComponent implements OnInit, OnDestroy {
   }
 
   private readContacts(): ContactEntry[] {
-    const parsed = JSON.parse(localStorage.getItem('mm_contacts') || '[]');
+    const parsed = safeParse<any[]>(localStorage.getItem('mm_contacts'), []);
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map((x: any): ContactEntry => ({
@@ -358,7 +526,8 @@ export class ContactsComponent implements OnInit, OnDestroy {
         consentDocumentName: `${x.consentDocumentName || ''}`.trim(),
         consentDocumentDataUrl: `${x.consentDocumentDataUrl || ''}`,
         notes: `${x.notes || ''}`.trim(),
-        createdAt: `${x.createdAt || new Date().toISOString()}`
+        createdAt: `${x.createdAt || new Date().toISOString()}`,
+        deletedAt: `${x.deletedAt || ''}`
       }))
       .filter((x: ContactEntry) => !!x.displayName)
       .sort((a: ContactEntry, b: ContactEntry) => {
@@ -387,7 +556,7 @@ export class ContactsComponent implements OnInit, OnDestroy {
       current.push(entry);
       index.add(key);
     };
-    const concerts = JSON.parse(localStorage.getItem('mm_concerts') || '[]');
+    const concerts = safeParse<any[]>(localStorage.getItem('mm_concerts'), []);
     if (Array.isArray(concerts)) {
       concerts.forEach((c: any) => {
         const groups = Array.isArray(c.bands) ? c.bands : [];
@@ -406,7 +575,7 @@ export class ContactsComponent implements OnInit, OnDestroy {
         });
       });
     }
-    const schools = JSON.parse(localStorage.getItem('mm_teaching_schools') || '[]');
+    const schools = safeParse<any[]>(localStorage.getItem('mm_teaching_schools'), []);
     if (Array.isArray(schools)) {
       schools.forEach((s: any) => {
         const name = `${s.name || ''}`.trim();
@@ -422,7 +591,7 @@ export class ContactsComponent implements OnInit, OnDestroy {
         });
       });
     }
-    const students = JSON.parse(localStorage.getItem('mm_teaching_students') || '[]');
+    const students = safeParse<any[]>(localStorage.getItem('mm_teaching_students'), []);
     if (Array.isArray(students)) {
       students.forEach((s: any) => {
         const name = `${s.fullName || ''}`.trim();
@@ -482,7 +651,8 @@ export class ContactsComponent implements OnInit, OnDestroy {
         consentDocumentName: `${payload.consentDocumentName || ''}`.trim(),
         consentDocumentDataUrl: `${payload.consentDocumentDataUrl || ''}`,
         notes: `${row.notes || payload.notes || ''}`.trim(),
-        createdAt: `${payload.createdAt || new Date().toISOString()}`
+        createdAt: `${payload.createdAt || new Date().toISOString()}`,
+        deletedAt: `${payload.deletedAt || ''}`
       };
       const key = this.normalizeKey(normalized.type, normalized.displayName);
       if (!normalized.displayName) return;
@@ -555,7 +725,8 @@ export class ContactsComponent implements OnInit, OnDestroy {
       consentDocumentName: '',
       consentDocumentDataUrl: '',
       notes: '',
-      createdAt: ''
+      createdAt: '',
+      deletedAt: ''
     };
   }
 

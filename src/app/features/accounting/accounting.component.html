@@ -1,7 +1,7 @@
 <div class="page-header">
   <div>
     <h1>Contabilità</h1>
-    <p class="subtitle">Riepilogo entrate e spese per periodo</p>
+    <p class="subtitle">Entrate, uscite e pagamenti</p>
   </div>
   <select class="period-select" [(ngModel)]="selectedPeriod" *ngIf="periods.length > 0">
     <option value="">Tutto il periodo</option>
@@ -9,49 +9,33 @@
   </select>
 </div>
 
-<!-- Summary cards -->
-<div class="summary-grid">
-  <div class="summary-card income">
-    <span class="summary-icon">💶</span>
-    <div>
-      <div class="summary-label">Totale lordo</div>
-      <div class="summary-value">{{ totalGross | currency:'EUR':'symbol':'1.0-0' }}</div>
-    </div>
-  </div>
-  <div class="summary-card net">
-    <span class="summary-icon">💰</span>
-    <div>
-      <div class="summary-label">Totale netto</div>
-      <div class="summary-value">{{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</div>
-    </div>
-  </div>
-  <div class="summary-card expense">
-    <span class="summary-icon">🗺️</span>
-    <div>
-      <div class="summary-label">Totale spese</div>
-      <div class="summary-value">{{ totalExpenses | currency:'EUR':'symbol':'1.0-2' }}</div>
-    </div>
-  </div>
-  <div class="summary-card balance" [class.positive]="balance >= 0" [class.negative]="balance < 0">
-    <span class="summary-icon">⚖️</span>
-    <div>
-      <div class="summary-label">Bilancio netto</div>
-      <div class="summary-value">{{ balance | currency:'EUR':'symbol':'1.0-2' }}</div>
-    </div>
-  </div>
-  <div class="summary-card threshold" [class.positive]="invoiced5000Over === 0" [class.negative]="invoiced5000Over > 0">
-    <span class="summary-icon">📊</span>
-    <div>
-      <div class="summary-label">Fatturato concerti (soglia 5.000€)</div>
-      <div class="summary-value">{{ invoiced5000Counter | currency:'EUR':'symbol':'1.0-2' }}</div>
-      <div class="summary-label">Residuo: {{ invoiced5000Residual | currency:'EUR':'symbol':'1.0-2' }}</div>
-    </div>
-  </div>
-</div>
+<!-- ── Barra azioni: pulsanti per entrate / uscite / pagamenti / riepilogo ── -->
+<nav class="acc-nav">
+  <button type="button" class="acc-nav-btn" [class.active]="activeSection === 'pagamenti'" (click)="setSection('pagamenti')">
+    <i class="ti ti-credit-card"></i>
+    <span class="anb-label">Pagamenti</span>
+    <span class="anb-meta">Incassato {{ totalAllReceived | currency:'EUR':'symbol':'1.0-0' }}</span>
+  </button>
+  <button type="button" class="acc-nav-btn" [class.active]="activeSection === 'entrate'" (click)="setSection('entrate')">
+    <i class="ti ti-arrow-down-circle"></i>
+    <span class="anb-label">Entrate</span>
+    <span class="anb-meta">{{ filteredEvents.length }} eventi · {{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</span>
+  </button>
+  <button type="button" class="acc-nav-btn" [class.active]="activeSection === 'uscite'" (click)="setSection('uscite')">
+    <i class="ti ti-arrow-up-circle"></i>
+    <span class="anb-label">Uscite</span>
+    <span class="anb-meta">{{ filteredExpenses.length }} spese · {{ totalExpenses | currency:'EUR':'symbol':'1.0-0' }}</span>
+  </button>
+  <button type="button" class="acc-nav-btn" [class.active]="activeSection === 'riepilogo'" (click)="setSection('riepilogo')">
+    <i class="ti ti-chart-pie"></i>
+    <span class="anb-label">Riepilogo</span>
+    <span class="anb-meta">Bilancio {{ balance | currency:'EUR':'symbol':'1.0-0' }}</span>
+  </button>
+</nav>
 
 <div class="tables-grid">
-  <!-- Events -->
-  <section class="card">
+  <!-- ── SEZIONE: Entrate ── -->
+  <section class="card" *ngIf="activeSection === 'entrate'">
     <h2>Entrate ({{ filteredEvents.length }} eventi)</h2>
     <div class="empty-state" *ngIf="filteredEvents.length === 0">
       <span>📭</span><p>Nessun evento in questo periodo</p>
@@ -80,8 +64,8 @@
     </table>
   </section>
 
-  <!-- Expenses -->
-  <section class="card">
+  <!-- ── SEZIONE: Uscite ── -->
+  <section class="card" *ngIf="activeSection === 'uscite'">
     <h2>Uscite ({{ filteredExpenses.length }} spese)</h2>
     <div class="empty-state" *ngIf="filteredExpenses.length === 0">
       <span>📭</span><p>Nessuna spesa in questo periodo</p>
@@ -108,7 +92,7 @@
 </div>
 
 <!-- ═══ PAGAMENTI ══════════════════════════════════════════════════════════ -->
-<div class="pay-section">
+<div class="pay-section" *ngIf="activeSection === 'pagamenti'">
 
   <div class="pay-header">
     <h2 class="pay-title"><i class="ti ti-credit-card"></i> Pagamenti</h2>
@@ -118,9 +102,6 @@
       </button>
       <button type="button" class="pay-tab" *ngIf="isTeacher" [class.active]="paymentTab === 'lezioni'" (click)="paymentTab = 'lezioni'">
         <i class="ti ti-school"></i> Lezioni
-      </button>
-      <button type="button" class="pay-tab" [class.active]="paymentTab === 'totali'" (click)="paymentTab = 'totali'">
-        <i class="ti ti-chart-pie"></i> Totali
       </button>
     </div>
     <button type="button" class="pay-tool-btn" (click)="showTaxTool = !showTaxTool">
@@ -354,12 +335,8 @@
                 </div>
               </div>
             </div>
-            <div class="pec-form" *ngIf="showPaymentForm && draft.eventId === ev.id">
-              <ng-container [ngTemplateOutlet]="paymentFormTpl"></ng-container>
-            </div>
-            <div class="pec-mini-tax" *ngIf="miniTaxEventId === ev.id">
-              <ng-container [ngTemplateOutlet]="miniTaxTpl"></ng-container>
-            </div>
+            <ng-container [ngTemplateOutlet]="paymentFormTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
+            <ng-container [ngTemplateOutlet]="miniTaxTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
           </div>
         </div>
       </div>
@@ -411,60 +388,7 @@
         </div>
       </div>
 
-      <div class="mini-tax-box" *ngIf="miniTaxEventId === ev.id">
-        <div class="mini-tax-grid">
-          <label>Lordo serata
-            <input type="number" min="0" step="0.01" [(ngModel)]="miniTaxDraft.gross">
-          </label>
-          <label>Modalità fiscale
-            <select [(ngModel)]="miniTaxDraft.fiscalMode">
-              <option value="cooperativa">Cooperativa</option>
-              <option value="associazione">Associazione</option>
-              <option value="piva">Partita IVA</option>
-            </select>
-          </label>
-          <ng-container *ngIf="miniTaxDraft.fiscalMode !== 'piva'">
-            <label>Costo cooperativa %
-              <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.cooperativeFeePercent">
-            </label>
-            <label>Contributi/tasse coop %
-              <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.cooperativeTaxPercent">
-            </label>
-          </ng-container>
-          <ng-container *ngIf="miniTaxDraft.fiscalMode === 'piva'">
-            <label>Regime fiscale
-              <select [(ngModel)]="miniTaxDraft.taxRegime">
-                <option value="ordinario">Ordinario</option>
-                <option value="forfettario">Forfettario</option>
-                <option value="esente_eaps">Esente EAPS</option>
-              </select>
-            </label>
-            <label>Scaglione IRPEF
-              <select [(ngModel)]="miniTaxDraft.irpefBracket">
-                <option value="23">23%</option>
-                <option value="33">33%</option>
-                <option value="43">43%</option>
-              </select>
-            </label>
-            <label>Imposta sostitutiva %
-              <input type="number" min="0" step="1" [(ngModel)]="miniTaxDraft.substituteTaxPercent">
-            </label>
-            <label>IRAP %
-              <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.irapPercent">
-            </label>
-            <label>INAIL %
-              <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.inailPercent">
-            </label>
-          </ng-container>
-        </div>
-        <div class="mini-tax-results">
-          <span>Lordo: <strong>{{ miniTaxDraft.gross | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-          <span *ngIf="miniTaxDraft.fiscalMode !== 'piva'">Costi ente/cooperativa: <strong>{{ miniTaxCooperativeCosts | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-          <span *ngIf="miniTaxDraft.fiscalMode === 'piva'">Accantonamento tasse: <strong>{{ miniTaxDirectReserve | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-          <span>Netto immediato: <strong>{{ miniTaxImmediateNet | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-          <span>Netto stimato finale: <strong>{{ miniTaxEstimatedNet | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-        </div>
-      </div>
+      <ng-container [ngTemplateOutlet]="miniTaxTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
 
       <!-- Payments list -->
       <div class="pay-list" *ngIf="paymentsForEvent(ev.id).length > 0">
@@ -493,147 +417,8 @@
         </div>
       </div>
 
-      <!-- Inline payment form (concerti) -->
-      <div class="pay-form" *ngIf="showPaymentForm && draft.eventId === ev.id">
-        <div class="pf-title">Registra pagamento — <em>{{ draft.serviceTitle }}</em></div>
-        <div class="pf-grid">
-
-          <label>
-            <span>Importo ricevuto (€)</span>
-            <input type="number" [(ngModel)]="draft.receivedAmount" min="0" step="0.01">
-          </label>
-          <div class="pf-inline-info" *ngIf="draftOutsideInvoiceDifference > 0">
-            Differenza fuori fattura: <strong>{{ draftOutsideInvoiceDifference | currency:'EUR':'symbol':'1.2-2' }}</strong>
-          </div>
-
-          <label *ngIf="isDraftMonthlyConcert()">
-            <span>Tipo pagamento mensile</span>
-            <select [(ngModel)]="draft.paymentType">
-              <option value="acconto">Acconto fuori fattura</option>
-              <option value="mensile">Bonifico da fattura band</option>
-            </select>
-          </label>
-
-          <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert()">
-            Tipo pagamento: <strong>Saldo immediato</strong>
-          </div>
-
-          <label>
-            <span>Metodo</span>
-            <select [(ngModel)]="draft.paymentMethod" (ngModelChange)="onConcertPaymentMethodChanged()">
-              <option value="contanti">Contanti</option>
-              <option value="bonifico" *ngIf="!isPattuitoExtraOnlyCash()">Bonifico bancario</option>
-              <option value="assegno" *ngIf="!isPattuitoExtraOnlyCash()">Assegno</option>
-              <option value="pos" *ngIf="!isPattuitoExtraOnlyCash()">POS / Carta</option>
-            </select>
-          </label>
-
-          <div class="full">
-            <span>Modalità di pagamento</span>
-            <div class="pf-mode-radios">
-              <label class="pf-mode-opt">
-                <input type="radio" [name]="'payMode_' + ev.id" value="pattuito_extra" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()" [disabled]="isImmediateTrackedMethod()">
-                <span class="pmo-label">
-                  <strong>Pattuito fuori fattura</strong>
-                  <small>Solo contanti. Nessuna fattura emessa.</small>
-                </span>
-              </label>
-              <label class="pf-mode-opt" *ngIf="isDraftMonthlyConcert()">
-                <input type="radio" [name]="'payMode_' + ev.id" value="pattuito_fattura" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()">
-                <span class="pmo-label">
-                  <strong>Pattuito in fattura (gruppo)</strong>
-                  <small>Il pattuito viene inserito in una fattura emessa dal gruppo; il gruppo copre IVA e spese aggiuntive</small>
-                </span>
-              </label>
-              <label class="pf-mode-opt" *ngIf="!isDraftMonthlyConcert()">
-                <input type="radio" [name]="'payMode_' + ev.id" value="fattura_diretta" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()">
-                <span class="pmo-label">
-                  <strong>Importo in fattura diretta</strong>
-                  <small *ngIf="!isCooperativeProfileInCurrentDraft()">Il committente paga importo + IVA</small>
-                  <small *ngIf="isCooperativeProfileInCurrentDraft()">Flusso cooperativa automatico: il lordo va in cooperativa e poi ricevi il netto pulito</small>
-                </span>
-              </label>
-            </div>
-            <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert() && draft.paymentMethod !== 'contanti'">
-              Metodo tracciato selezionato: modalità impostata su <strong>Importo in fattura diretta</strong>
-            </div>
-            <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert() && draft.paymentMode === 'pattuito_extra'">
-              Con pattuito fuori fattura è consentito solo il metodo <strong>contanti</strong>.
-            </div>
-          </div>
-
-          <label class="full" *ngIf="draft.paymentMode === 'pattuito_fattura'">
-            <span>Nota fattura gruppo</span>
-            <input type="text" [(ngModel)]="draft.groupInvoiceNote"
-                   placeholder="Es. Fattura n.5/2026 — gruppo X divide IVA">
-          </label>
-
-          <div class="full pf-iva-box" *ngIf="isCooperativeManagedDraft()">
-            <div class="pf-iva-row">
-              <label class="iva-pct-lbl">
-                <span>Commissione cooperativa (%)</span>
-                <input type="number" [(ngModel)]="draft.cooperativeFeePercent" min="0" max="60" step="0.5">
-              </label>
-              <label class="iva-pct-lbl">
-                <span>Costo fisso cooperativa (€)</span>
-                <input type="number" [(ngModel)]="draft.cooperativeFixedFee" min="0" step="0.01">
-              </label>
-              <div class="pf-iva-calc">
-                <div>Importo incassato cliente: <strong>{{ draft.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-                <div>Costi cooperativa: <strong>{{ draftCooperativeFeeAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-                <div class="pf-iva-total">Netto musicista: <strong>{{ draftCooperativeNetAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-              </div>
-            </div>
-            <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'bonifico' || draft.paymentMethod === 'pos'">
-              Bonifico/POS: il lordo arriva direttamente alla cooperativa, poi ricevi il netto pulito.
-            </p>
-            <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'assegno'">
-              Assegno: consegna o deposito assegno a favore della cooperativa, poi ricevi il netto pulito.
-            </p>
-            <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'contanti'">
-              Contanti: incassi sul posto e versi alla cooperativa solo i costi fattura (INAIL/INPS/IVA + costi cooperativa).
-            </p>
-          </div>
-
-          <div class="full pf-iva-box" *ngIf="draft.paymentMode === 'fattura_diretta'">
-            <label class="pf-iva-exempt" *ngIf="draft.reimbursableExpenses > 0">
-              <input type="checkbox" [(ngModel)]="draft.includeExpensesInInvoice">
-              <span>Includi spese in fattura ({{ draft.reimbursableExpenses | currency:'EUR':'symbol':'1.0-2' }})</span>
-            </label>
-            <div class="pf-iva-row">
-              <label class="iva-pct-lbl">
-                <span>IVA (%)</span>
-                <input type="number" [(ngModel)]="draft.ivaPercent" min="0" max="22" step="1">
-              </label>
-              <div class="pf-iva-calc">
-                <div>Imponibile: <strong>{{ draftTaxableBase | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-                <div>IVA {{ draft.ivaPercent }}%: <strong>{{ draftIvaAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-                <div class="pf-iva-total">Totale fattura: <strong>{{ draftInvoiceTotal | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-              </div>
-            </div>
-            <label class="pf-iva-exempt">
-              <input type="checkbox" [(ngModel)]="draft.enpalsExempt">
-              <span>Esente ENPALS/INPS — applicare regime agevolato</span>
-            </label>
-            <p class="pf-iva-note" *ngIf="draft.enpalsExempt">
-              Con esenzione ENPALS attiva: verificare l'applicazione del regime forfettario o agevolato per la propria categoria.
-            </p>
-          </div>
-
-          <label class="full">
-            <span>Note</span>
-            <input type="text" [(ngModel)]="draft.notes" placeholder="Note opzionali">
-          </label>
-        </div>
-
-        <div class="pf-actions">
-          <button type="button" class="btn-cancel" (click)="closePaymentForm()">Annulla</button>
-          <button type="button" class="btn-save" (click)="savePayment()"
-                  [disabled]="!draft.receivedAmount || draft.receivedAmount <= 0">
-            <i class="ti ti-check"></i> Salva pagamento
-          </button>
-        </div>
-      </div>
+      <!-- Form di registrazione pagamento (condiviso con la vista a band) -->
+      <ng-container [ngTemplateOutlet]="paymentFormTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
     </div>
     </ng-container>
   </div>
@@ -775,14 +560,323 @@
     </div>
   </div>
 
-  <!-- ── TAB: Totali ───────────────────────────────────────────────────────── -->
-  <div *ngIf="paymentTab === 'totali'" class="pay-totali">
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     TEMPLATE CONDIVISI (vista a band ↔ vista elenco)
+     ═══════════════════════════════════════════════════════════════════════════ -->
+
+<!-- Form di registrazione pagamento per i concerti (usato da entrambe le viste) -->
+<ng-template #paymentFormTpl let-ev="ev">
+  <div class="pay-form" *ngIf="showPaymentForm && draft.eventId === ev.id">
+    <div class="pf-title">Registra pagamento — <em>{{ draft.serviceTitle }}</em></div>
+    <div class="pf-grid">
+
+      <label>
+        <span>Importo ricevuto (€)</span>
+        <input type="number" [(ngModel)]="draft.receivedAmount" min="0" step="0.01">
+      </label>
+      <div class="pf-inline-info" *ngIf="draftOutsideInvoiceDifference > 0">
+        Differenza fuori fattura: <strong>{{ draftOutsideInvoiceDifference | currency:'EUR':'symbol':'1.2-2' }}</strong>
+      </div>
+
+      <label *ngIf="isDraftMonthlyConcert()">
+        <span>Tipo pagamento mensile</span>
+        <select [(ngModel)]="draft.paymentType">
+          <option value="acconto">Acconto fuori fattura</option>
+          <option value="mensile">Bonifico da fattura band</option>
+        </select>
+      </label>
+
+      <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert()">
+        Tipo pagamento: <strong>Saldo immediato</strong>
+      </div>
+
+      <label>
+        <span>Metodo</span>
+        <select [(ngModel)]="draft.paymentMethod" (ngModelChange)="onConcertPaymentMethodChanged()">
+          <option value="contanti">Contanti</option>
+          <option value="bonifico" *ngIf="!isPattuitoExtraOnlyCash()">Bonifico bancario</option>
+          <option value="assegno" *ngIf="!isPattuitoExtraOnlyCash()">Assegno</option>
+          <option value="pos" *ngIf="!isPattuitoExtraOnlyCash()">POS / Carta</option>
+        </select>
+      </label>
+
+      <div class="full">
+        <span>Modalità di pagamento</span>
+        <div class="pf-mode-radios">
+          <label class="pf-mode-opt">
+            <input type="radio" [name]="'payMode_' + ev.id" value="pattuito_extra" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()" [disabled]="isImmediateTrackedMethod()">
+            <span class="pmo-label">
+              <strong>Pattuito fuori fattura</strong>
+              <small>Solo contanti. Nessuna fattura emessa.</small>
+            </span>
+          </label>
+          <label class="pf-mode-opt" *ngIf="isDraftMonthlyConcert()">
+            <input type="radio" [name]="'payMode_' + ev.id" value="pattuito_fattura" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()">
+            <span class="pmo-label">
+              <strong>Pattuito in fattura (gruppo)</strong>
+              <small>Il pattuito viene inserito in una fattura emessa dal gruppo; il gruppo copre IVA e spese aggiuntive</small>
+            </span>
+          </label>
+          <label class="pf-mode-opt" *ngIf="!isDraftMonthlyConcert()">
+            <input type="radio" [name]="'payMode_' + ev.id" value="fattura_diretta" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()">
+            <span class="pmo-label">
+              <strong>Importo in fattura diretta</strong>
+              <small *ngIf="!isCooperativeProfileInCurrentDraft()">Il committente paga importo + IVA</small>
+              <small *ngIf="isCooperativeProfileInCurrentDraft()">Flusso cooperativa automatico: il lordo va in cooperativa e poi ricevi il netto pulito</small>
+            </span>
+          </label>
+        </div>
+        <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert() && draft.paymentMethod !== 'contanti'">
+          Metodo tracciato selezionato: modalità impostata su <strong>Importo in fattura diretta</strong>
+        </div>
+        <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert() && draft.paymentMode === 'pattuito_extra'">
+          Con pattuito fuori fattura è consentito solo il metodo <strong>contanti</strong>.
+        </div>
+      </div>
+
+      <label class="full" *ngIf="draft.paymentMode === 'pattuito_fattura'">
+        <span>Nota fattura gruppo</span>
+        <input type="text" [(ngModel)]="draft.groupInvoiceNote"
+               placeholder="Es. Fattura n.5/2026 — gruppo X divide IVA">
+      </label>
+
+      <div class="full pf-iva-box" *ngIf="isCooperativeManagedDraft()">
+        <div class="pf-iva-row">
+          <label class="iva-pct-lbl">
+            <span>Commissione cooperativa (%)</span>
+            <input type="number" [(ngModel)]="draft.cooperativeFeePercent" min="0" max="60" step="0.5">
+          </label>
+          <label class="iva-pct-lbl">
+            <span>Costo fisso cooperativa (€)</span>
+            <input type="number" [(ngModel)]="draft.cooperativeFixedFee" min="0" step="0.01">
+          </label>
+          <div class="pf-iva-calc">
+            <div>Importo incassato cliente: <strong>{{ draft.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+            <div>Costi cooperativa: <strong>{{ draftCooperativeFeeAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+            <div class="pf-iva-total">Netto musicista: <strong>{{ draftCooperativeNetAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+          </div>
+        </div>
+        <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'bonifico' || draft.paymentMethod === 'pos'">
+          Bonifico/POS: il lordo arriva direttamente alla cooperativa, poi ricevi il netto pulito.
+        </p>
+        <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'assegno'">
+          Assegno: consegna o deposito assegno a favore della cooperativa, poi ricevi il netto pulito.
+        </p>
+        <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'contanti'">
+          Contanti: incassi sul posto e versi alla cooperativa solo i costi fattura (INAIL/INPS/IVA + costi cooperativa).
+        </p>
+      </div>
+
+      <div class="full pf-iva-box" *ngIf="draft.paymentMode === 'fattura_diretta'">
+        <label class="pf-iva-exempt" *ngIf="draft.reimbursableExpenses > 0">
+          <input type="checkbox" [(ngModel)]="draft.includeExpensesInInvoice">
+          <span>Includi spese in fattura ({{ draft.reimbursableExpenses | currency:'EUR':'symbol':'1.0-2' }})</span>
+        </label>
+        <div class="pf-iva-row">
+          <label class="iva-pct-lbl">
+            <span>IVA (%)</span>
+            <input type="number" [(ngModel)]="draft.ivaPercent" min="0" max="22" step="1">
+          </label>
+          <div class="pf-iva-calc">
+            <div>Imponibile: <strong>{{ draftTaxableBase | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+            <div>IVA {{ draft.ivaPercent }}%: <strong>{{ draftIvaAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+            <div class="pf-iva-total">Totale fattura: <strong>{{ draftInvoiceTotal | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+          </div>
+        </div>
+        <label class="pf-iva-exempt">
+          <input type="checkbox" [(ngModel)]="draft.enpalsExempt">
+          <span>Esente ENPALS/INPS — applicare regime agevolato</span>
+        </label>
+        <p class="pf-iva-note" *ngIf="draft.enpalsExempt">
+          Con esenzione ENPALS attiva: verificare l'applicazione del regime forfettario o agevolato per la propria categoria.
+        </p>
+      </div>
+
+      <label class="full">
+        <span>Note</span>
+        <input type="text" [(ngModel)]="draft.notes" placeholder="Note opzionali">
+      </label>
+    </div>
+
+    <div class="pf-actions">
+      <button type="button" class="btn-cancel" (click)="closePaymentForm()">Annulla</button>
+      <button type="button" class="btn-save" (click)="savePayment()"
+              [disabled]="!draft.receivedAmount || draft.receivedAmount <= 0">
+        <i class="ti ti-check"></i> Salva pagamento
+      </button>
+    </div>
+  </div>
+</ng-template>
+
+<!-- Mini tool tasse + gestione detrazioni fiscali (usato da entrambe le viste) -->
+<ng-template #miniTaxTpl let-ev="ev">
+  <div class="mini-tax-box" *ngIf="miniTaxEventId === ev.id">
+    <div class="mini-tax-head">
+      <span class="mth-title"><i class="ti ti-calculator"></i> Mini tool tasse — {{ ev.title }}</span>
+      <button type="button" class="mth-close" (click)="toggleMiniTaxTool(ev)" title="Chiudi mini tool tasse" aria-label="Chiudi mini tool tasse">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="mini-tax-grid">
+      <label>Lordo serata
+        <input type="number" min="0" step="0.01" [(ngModel)]="miniTaxDraft.gross">
+      </label>
+      <label>Modalità fiscale
+        <select [(ngModel)]="miniTaxDraft.fiscalMode">
+          <option value="cooperativa">Cooperativa</option>
+          <option value="associazione">Associazione</option>
+          <option value="piva">Partita IVA</option>
+        </select>
+      </label>
+      <ng-container *ngIf="miniTaxDraft.fiscalMode !== 'piva'">
+        <label>Costo cooperativa %
+          <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.cooperativeFeePercent">
+        </label>
+        <label>Contributi/tasse coop %
+          <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.cooperativeTaxPercent">
+        </label>
+      </ng-container>
+      <ng-container *ngIf="miniTaxDraft.fiscalMode === 'piva'">
+        <label>Regime fiscale
+          <select [(ngModel)]="miniTaxDraft.taxRegime">
+            <option value="ordinario">Ordinario</option>
+            <option value="forfettario">Forfettario</option>
+            <option value="esente_eaps">Esente EAPS</option>
+          </select>
+        </label>
+        <label>Scaglione IRPEF
+          <select [(ngModel)]="miniTaxDraft.irpefBracket">
+            <option value="23">23%</option>
+            <option value="33">33%</option>
+            <option value="43">43%</option>
+          </select>
+        </label>
+        <label>Imposta sostitutiva %
+          <input type="number" min="0" step="1" [(ngModel)]="miniTaxDraft.substituteTaxPercent">
+        </label>
+        <label>IRAP %
+          <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.irapPercent">
+        </label>
+        <label>INAIL %
+          <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.inailPercent">
+        </label>
+      </ng-container>
+    </div>
+
+    <div class="mini-tax-results">
+      <span>Lordo: <strong>{{ miniTaxDraft.gross | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
+      <span *ngIf="miniTaxDraft.fiscalMode !== 'piva'">Costi ente/cooperativa: <strong>{{ miniTaxCooperativeCosts | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
+      <span *ngIf="miniTaxDraft.fiscalMode === 'piva'">Accantonamento tasse: <strong>{{ miniTaxDirectReserve | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
+      <span>Netto immediato: <strong>{{ miniTaxImmediateNet | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
+      <span>Netto stimato finale: <strong>{{ miniTaxEstimatedNet | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
+      <span *ngIf="miniTaxDeductionsTotal > 0">Con detrazioni/crediti: <strong>{{ miniTaxNetAfterDeductions | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
+    </div>
+
+    <!-- Detrazioni fiscali persistenti del servizio -->
+    <div class="mini-tax-ded">
+      <div class="mtd-head">
+        <span class="mtd-title"><i class="ti ti-receipt-tax"></i> Detrazioni / crediti d'imposta</span>
+        <button type="button" class="mtd-add" (click)="addTaxDeduction(ev)"
+                title="Aggiungi una detrazione fiscale a questo servizio" aria-label="Aggiungi detrazione fiscale">
+          <i class="ti ti-plus"></i>
+        </button>
+      </div>
+      <p class="mtd-hint">Salvate in modo permanente per questo servizio e incluse nel netto stimato.</p>
+
+      <div class="mtd-empty" *ngIf="deductionsForEvent(ev.id).length === 0">
+        Nessuna detrazione registrata. Usa <strong>+</strong> per aggiungerne una.
+      </div>
+
+      <div class="mtd-row" *ngFor="let d of deductionsForEvent(ev.id); trackBy: trackByDeductionFn">
+        <select class="mtd-kind" [(ngModel)]="d.kind" (ngModelChange)="persistTaxDeductions()">
+          <option value="detrazione">Detrazione</option>
+          <option value="credito">Credito</option>
+        </select>
+        <input class="mtd-label" type="text" [(ngModel)]="d.label" (ngModelChange)="persistTaxDeductions()"
+               placeholder="Descrizione (es. spese instrument, previdenza)">
+        <input class="mtd-amount" type="number" min="0" step="0.01" [(ngModel)]="d.amount" (ngModelChange)="persistTaxDeductions()">
+        <button type="button" class="mtd-del" (click)="removeTaxDeduction(d.id)" title="Rimuovi detrazione" aria-label="Rimuovi detrazione">
+          <i class="ti ti-trash"></i>
+        </button>
+      </div>
+
+      <div class="mtd-total" *ngIf="miniTaxDeductionsTotal > 0">
+        Totale detrazioni: <strong>{{ miniTaxDeductionsTotal | currency:'EUR':'symbol':'1.0-2' }}</strong>
+        · Netto stimato con detrazioni: <strong>{{ miniTaxNetAfterDeductions | currency:'EUR':'symbol':'1.0-2' }}</strong>
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<!-- ═══ RIEPILOGO ══════════════════════════════════════════════════════════ -->
+<div class="riepilogo-section" *ngIf="activeSection === 'riepilogo'">
+
+  <!-- Card riepilogo -->
+  <div class="summary-grid">
+    <div class="summary-card income">
+      <span class="summary-icon">💶</span>
+      <div>
+        <div class="summary-label">Totale lordo</div>
+        <div class="summary-value">{{ totalGross | currency:'EUR':'symbol':'1.0-0' }}</div>
+      </div>
+    </div>
+    <div class="summary-card net">
+      <span class="summary-icon">💰</span>
+      <div>
+        <div class="summary-label">Totale netto</div>
+        <div class="summary-value">{{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</div>
+      </div>
+    </div>
+    <div class="summary-card expense">
+      <span class="summary-icon">🗺️</span>
+      <div>
+        <div class="summary-label">Totale spese</div>
+        <div class="summary-value">{{ totalExpenses | currency:'EUR':'symbol':'1.0-2' }}</div>
+      </div>
+    </div>
+    <div class="summary-card balance" [class.positive]="balance >= 0" [class.negative]="balance < 0">
+      <span class="summary-icon">⚖️</span>
+      <div>
+        <div class="summary-label">Bilancio netto</div>
+        <div class="summary-value">{{ balance | currency:'EUR':'symbol':'1.0-2' }}</div>
+      </div>
+    </div>
+    <div class="summary-card cash" [class.positive]="cashBalance >= 0" [class.negative]="cashBalance < 0">
+      <span class="summary-icon">🏦</span>
+      <div>
+        <div class="summary-label">Bilancio di cassa (incassato − uscite)</div>
+        <div class="summary-value">{{ cashBalance | currency:'EUR':'symbol':'1.0-2' }}</div>
+        <div class="summary-label">Incassato {{ totalReceivedAllTime | currency:'EUR':'symbol':'1.0-0' }} · Uscite {{ totalExpensesAllTime | currency:'EUR':'symbol':'1.0-0' }}</div>
+      </div>
+    </div>
+    <div class="summary-card duty">
+      <span class="summary-icon">🧾</span>
+      <div>
+        <div class="summary-label">Detrazioni / crediti fiscali</div>
+        <div class="summary-value">{{ totalTaxDeductions | currency:'EUR':'symbol':'1.0-2' }}</div>
+      </div>
+    </div>
+    <div class="summary-card threshold" [class.positive]="invoiced5000Over === 0" [class.negative]="invoiced5000Over > 0">
+      <span class="summary-icon">📊</span>
+      <div>
+        <div class="summary-label">Fatturato concerti (soglia 5.000€)</div>
+        <div class="summary-value">{{ invoiced5000Counter | currency:'EUR':'symbol':'1.0-2' }}</div>
+        <div class="summary-label">Residuo: {{ invoiced5000Residual | currency:'EUR':'symbol':'1.0-2' }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Totali pattuito / ricevuto / in attesa -->
+  <div class="pay-totali">
     <div class="tot-row" *ngIf="concertEvents.length > 0">
       <div class="tot-label"><i class="ti ti-music"></i> Concerti</div>
       <div class="tot-cols">
         <div class="tot-item"><span>Pattuito totale</span><strong>{{ totalConcertiAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
         <div class="tot-item"><span>Ricevuto</span><strong class="clr-success">{{ totalConcertiReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalConcertiAgreed - totalConcertiReceived > 0">{{ (totalConcertiAgreed - totalConcertiReceived) | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalConcertiOutstanding > 0">{{ totalConcertiOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
       </div>
     </div>
     <div class="tot-row" *ngIf="isTeacher && lessonEvents.length > 0">
@@ -790,7 +884,7 @@
       <div class="tot-cols">
         <div class="tot-item"><span>Pattuito totale</span><strong>{{ totalLezioniAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
         <div class="tot-item"><span>Ricevuto</span><strong class="clr-success">{{ totalLezioniReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalLezioniAgreed - totalLezioniReceived > 0">{{ (totalLezioniAgreed - totalLezioniReceived) | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalLezioniOutstanding > 0">{{ totalLezioniOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
       </div>
     </div>
     <div class="tot-total tot-row">
@@ -798,7 +892,7 @@
       <div class="tot-cols">
         <div class="tot-item"><span>Pattuito totale</span><strong>{{ totalAllAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
         <div class="tot-item"><span>Ricevuto</span><strong class="clr-success">{{ totalAllReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalAllPending > 0">{{ totalAllPending | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalAllOutstanding > 0">{{ totalAllOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
       </div>
     </div>
   </div>

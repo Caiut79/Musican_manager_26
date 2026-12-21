@@ -1,12 +1,14 @@
 import { Component, OnInit, AfterViewInit, OnDestroy, ElementRef, ViewChild } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { FormBuilder, FormGroup, Validators, FormArray, FormControl } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import * as L from 'leaflet';
 import { Expense, ExpenseExtra } from '../../models/expense';
 import { EventDetail } from '../../models/event-detail';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { SupabaseService } from '../../core/supabase.service';
 import { formatItalianAddressLabel, italianAddressTypeScore, provinceCodeFromAddressLabel, provinceCodeFromText, normalizeGeoText } from '../../core/italian-geo';
-import { readEventsWithBackfill, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill } from '../../core/local-storage.service';
 
 // Helper per parsing JSON sicuro da localStorage
 function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
@@ -15,8 +17,12 @@ function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
   catch { return fallback; }
 }
 
+// Categoria semantica dell'itinerario mostrata all'utente
+type ItineraryCategory = 'fastest' | 'cheapest' | 'no-highway' | 'standard';
+
 type ItineraryOption = {
   id: string;
+  category: ItineraryCategory;
   label: string;
   distanceKm: number;
   durationMin: number;
@@ -25,6 +31,17 @@ type ItineraryOption = {
   tollRoundTrip: number | null;
   tollProvider: 'stima';
   tollBoothsCount: number | null;
+  motorwaySegments: TollSegment[];
+  geometry: [number, number][];
+};
+
+// Rotta grezza normalizzata restituita dal motore Valhalla (una per profilo richiesto)
+type ValhallaRoute = {
+  distanceKm: number;
+  durationMin: number;
+  motorwayKm: number;
+  tollOneWay: number;
+  tollRoundTrip: number;
   motorwaySegments: TollSegment[];
   geometry: [number, number][];
 };
@@ -69,8 +86,10 @@ const TOLL_RATES: Record<string, { label: string; ratePerKm: number }> = {
 
 @Component({
   selector: 'app-expenses',
+  standalone: true,
+  imports: [SharedModule, ConfirmDialogComponent],
   templateUrl: './expenses.component.html',
-  styleUrls: ['./expenses.component.scss']
+  styleUrls: ['./expenses.component.scss'],
 })
 export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('mapContainer', { static: false }) mapEl!: ElementRef;
@@ -100,6 +119,7 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
   activeWaypointIndex: number | null = null;
   fromConcertFlow = false;
   fromDashboardFlow = false;
+  fromAgendaFlow = false;
   showAssignEventModal = false;
   assignTargetExpenseId = '';
   assignSelectedEventId = '';
@@ -325,7 +345,7 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
 
       const fuelCostPerKm = this.computeFuelCostPerKm(this.parseDecimalInput(v.vehicleConsumption), this.parseDecimalInput(v.fuelPricePerLiter), `${v.vehicleConsumptionMode || 'l_100km'}` as ConsumptionMode);
       const totalExtras   = (v.extras as ExpenseExtra[]).reduce((s, e) => s + (+e.amount || 0), 0);
-      const routeOptions  = await this.fetchRouteAlternatives(oCoords, dCoords, this.validWaypointCoords);
+      const routeOptions  = await this.fetchRouteAlternatives(oCoords, dCoords, this.validWaypointCoords, fuelCostPerKm);
       this.itineraryOptions = routeOptions.length ? routeOptions : [this.createFallbackItinerary(oCoords, dCoords)];
       const initial = this.itineraryOptions[0];
       this.applyItinerary(initial.id, fuelCostPerKm, totalExtras);
@@ -533,6 +553,14 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
       this.router.navigate(['/dashboard'], { queryParams: { fromExpense: 'dashboard' } });
       return;
     }
+    // Ritorno all'Agenda (pop-up "Aggiungi Servizio")
+    if (this.fromAgendaFlow) {
+      const contextRaw = localStorage.getItem('mm_agenda_expense_context');
+      if (!contextRaw) return;
+      localStorage.setItem('mm_agenda_expense_result', JSON.stringify(payload));
+      this.router.navigate(['/agenda'], { queryParams: { fromExpense: 'agenda' } });
+      return;
+    }
     const contextRaw = localStorage.getItem('mm_concert_expense_context');
     if (!contextRaw) return;
     localStorage.setItem('mm_concert_expense_result', JSON.stringify(payload));
@@ -542,13 +570,17 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
   private applyExpenseSourceContext(): void {
     const isFromConcert = this.route.snapshot.queryParamMap.get('fromConcert') === '1';
     const isFromDashboard = this.route.snapshot.queryParamMap.get('fromDashboard') === '1';
+    const isFromAgenda = this.route.snapshot.queryParamMap.get('fromAgenda') === '1';
     this.fromConcertFlow = isFromConcert;
     this.fromDashboardFlow = isFromDashboard;
-    if (!isFromConcert && !isFromDashboard) return;
-    const contextKey = isFromDashboard ? 'mm_dashboard_expense_context' : 'mm_concert_expense_context';
+    this.fromAgendaFlow = isFromAgenda;
+    if (!isFromConcert && !isFromDashboard && !isFromAgenda) return;
+    const contextKey = isFromAgenda
+      ? 'mm_agenda_expense_context'
+      : (isFromDashboard ? 'mm_dashboard_expense_context' : 'mm_concert_expense_context');
     const contextRaw = localStorage.getItem(contextKey);
     if (!contextRaw) return;
-    const context = JSON.parse(contextRaw || '{}');
+    const context = safeParse<any>(contextRaw, {});
     const draft = context?.draft || {};
     const destination = this.normalizeAddressTextForUi(`${draft.address || draft.venue || ''}`.trim());
     if (!destination) return;
@@ -699,169 +731,215 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
     this.updateMap(this.originCoords, this.destCoords, selected.geometry, this.validWaypointCoords);
   }
 
+  // ─── Routing Valhalla (OpenStreetMap, gratuito, senza API key) ──────────────
+  // Genera fino a 3 itinerari categorizzati:
+  //   1) Più veloce       → profilo auto standard (usa le autostrade)
+  //   2) Più economico    → minor costo totale stimato (carburante A/R + pedaggio A/R)
+  //   3) Evita autostrade → profilo auto con use_highways = 0
   private async fetchRouteAlternatives(
     origin: [number, number],
     dest: [number, number],
-    waypoints: [number, number][] = []
+    waypoints: [number, number][] = [],
+    fuelCostPerKm = 0
   ): Promise<ItineraryOption[]> {
-    const allPoints  = [origin, ...waypoints, dest];
-    const coordStr   = allPoints.map(([lat, lon]) => `${lon},${lat}`).join(';');
-    const hasWp      = waypoints.length > 0;
-    const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&alternatives=${hasWp ? 'false' : 'true'}&steps=true`;
+    const locations = [origin, ...waypoints, dest].map(([lat, lon]) => ({ lat, lon }));
+
+    const [fastest, tollFree, highwayFree] = await Promise.all([
+      this.fetchValhallaRoute(locations, {}),
+      this.fetchValhallaRoute(locations, { use_tolls: 0 }),
+      this.fetchValhallaRoute(locations, { use_highways: 0 }),
+    ]);
+
+    const pool = [fastest, highwayFree, tollFree].filter((r): r is ValhallaRoute => r !== null);
+    if (!pool.length) return [];
+
+    // Costo totale stimato = carburante A/R + pedaggio A/R
+    const totalCost = (r: ValhallaRoute): number =>
+      +(r.distanceKm * fuelCostPerKm * 2 + r.tollRoundTrip).toFixed(2);
+
+    const byTime = [...pool].sort((a, b) => a.durationMin - b.durationMin);
+    const byCost = [...pool].sort((a, b) => totalCost(a) - totalCost(b));
+
+    const chosen: Array<{ route: ValhallaRoute; category: ItineraryCategory }> = [];
+    const seen = new Set<string>();
+    const signature = (r: ValhallaRoute) => `${Math.round(r.distanceKm)}|${Math.round(r.durationMin)}`;
+    const pick = (route: ValhallaRoute | undefined, category: ItineraryCategory) => {
+      if (!route) return;
+      const key = signature(route);
+      if (seen.has(key)) return; // evita di mostrare due volte lo stesso percorso
+      seen.add(key);
+      chosen.push({ route, category });
+    };
+
+    pick(byTime[0], 'fastest');
+    pick(byCost[0], 'cheapest');
+    pick(highwayFree ?? undefined, 'no-highway');
+
+    return chosen.map(({ route, category }) => ({
+      id: `route-${category}`,
+      category,
+      label: this.itineraryCategoryLabel(category),
+      distanceKm: route.distanceKm,
+      durationMin: route.durationMin,
+      motorwayKm: route.motorwayKm,
+      tollOneWay: route.tollOneWay,
+      tollRoundTrip: route.tollRoundTrip,
+      tollProvider: 'stima' as const,
+      tollBoothsCount: this.countEstimatedBooths(route.motorwaySegments),
+      motorwaySegments: route.motorwaySegments,
+      geometry: route.geometry,
+    }));
+  }
+
+  // Esegue una singola richiesta a Valhalla per il profilo auto richiesto
+  private async fetchValhallaRoute(
+    locations: { lat: number; lon: number }[],
+    autoOptions: { use_tolls?: number; use_highways?: number }
+  ): Promise<ValhallaRoute | null> {
+    const body: Record<string, unknown> = {
+      locations,
+      costing: 'auto',
+      units: 'kilometers',
+      maneuvers: true,
+    };
+    if (Object.keys(autoOptions).length) body['costing_options'] = { auto: autoOptions };
+
     try {
-      const res = await fetch(url);
+      const res = await fetch('https://valhalla1.openstreetmap.de/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
       if (!res.ok) {
-        console.warn(`[Expenses] OSRM route HTTP ${res.status} per ${coordStr.length} chars`);
-        return [];
+        console.warn(`[Expenses] Valhalla route HTTP ${res.status}`);
+        return null;
       }
       const data = await res.json();
-      const routes = Array.isArray(data?.routes) ? data.routes : [];
-      return routes.slice(0, 3).map((route: any, index: number) => {
-        const distanceKm  = +(Number(route?.distance || 0) / 1000).toFixed(1);
-        const durationMin = Math.max(1, Math.round(Number(route?.duration || 0) / 60));
-        const motorwaySegments = this.extractMotorwaySegments(route);
-        const motorwayKm  = motorwaySegments.reduce((sum, seg) => sum + seg.kmMotorway, 0);
-        const tollOneWay  = +motorwaySegments.reduce((sum, seg) => sum + this.segmentCost(seg), 0).toFixed(2);
-        const tollRoundTrip = tollOneWay === null ? null : +(tollOneWay * 2).toFixed(2);
-        const coordinates = Array.isArray(route?.geometry?.coordinates) ? route.geometry.coordinates : [];
-        const geometry: [number, number][] = coordinates
-          .map((c: any) => [Number(c[1]), Number(c[0])] as [number, number])
-          .filter((c: [number, number]) => Number.isFinite(c[0]) && Number.isFinite(c[1]));
-        const label = hasWp ? `Percorso con ${waypoints.length} ${waypoints.length === 1 ? 'tappa' : 'tappe'}` : `Itinerario ${index + 1}`;
-        return {
-          id: `route-${index + 1}`,
-          label,
-          distanceKm,
-          durationMin,
-          motorwayKm: +motorwayKm.toFixed(1),
-          tollOneWay,
-          tollRoundTrip,
-          tollProvider: 'stima',
-          tollBoothsCount: this.countEstimatedBooths(motorwaySegments),
-          motorwaySegments,
-          geometry
-        };
-      });
+      if (data?.error) {
+        console.warn(`[Expenses] Valhalla route errore: ${data.error}`);
+        return null;
+      }
+      const leg = data?.trip?.legs?.[0];
+      const summary = leg?.summary;
+      if (!leg || !summary) return null;
+
+      const distanceKm  = +Number(summary.length || 0).toFixed(1);
+      const durationMin = Math.max(1, Math.round(Number(summary.time || 0) / 60));
+      const motorwaySegments = this.extractValhallaMotorwaySegments(leg);
+      const motorwayKm  = +motorwaySegments.reduce((sum, seg) => sum + seg.kmMotorway, 0).toFixed(1);
+      const tollOneWay  = motorwayKm > 1
+        ? +motorwaySegments.reduce((sum, seg) => sum + this.segmentCost(seg), 0).toFixed(2)
+        : 0;
+
+      return {
+        distanceKm,
+        durationMin,
+        motorwayKm,
+        tollOneWay,
+        tollRoundTrip: +(tollOneWay * 2).toFixed(2),
+        motorwaySegments,
+        geometry: this.decodePolyline6(`${leg.shape || ''}`),
+      };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'errore sconosciuto';
-      console.warn(`[Expenses] OSRM route eccezione: ${msg}`);
-      return [];
+      console.warn(`[Expenses] Valhalla route eccezione: ${msg}`);
+      return null;
     }
   }
 
-  private estimateMotorwayKm(route: any): number {
-    const legs = Array.isArray(route?.legs) ? route.legs : [];
-    let motorwayMeters = 0;
-    for (const leg of legs) {
-      const steps = Array.isArray(leg?.steps) ? leg.steps : [];
-      for (const step of steps) {
-        const text = `${step?.ref || ''} ${step?.name || ''}`.toLowerCase();
-        const isMotorway = /\b([ae]\d{1,3})\b/i.test(text) || text.includes('autostrada');
-        if (isMotorway) motorwayMeters += Number(step?.distance || 0);
-      }
+  // Etichetta leggibile per categoria di itinerario
+  private itineraryCategoryLabel(category: ItineraryCategory): string {
+    switch (category) {
+      case 'fastest':    return 'Più veloce';
+      case 'cheapest':   return 'Più economico';
+      case 'no-highway': return 'Evita autostrade';
+      default:           return 'Itinerario';
     }
-    return motorwayMeters / 1000;
   }
 
-  private extractMotorwaySegments(route: any): TollSegment[] {
-    const legs = Array.isArray(route?.legs) ? route.legs : [];
+  // Icona Tabler associata alla categoria (usata nel template)
+  itineraryCategoryIcon(category: ItineraryCategory): string {
+    switch (category) {
+      case 'fastest':    return 'ti-rocket';
+      case 'cheapest':   return 'ti-pig-money';
+      case 'no-highway': return 'ti-road-off';
+      default:           return 'ti-route';
+    }
+  }
+
+  // Ricava le tratte autostradali dalle manovre Valhalla (street_names + instruction)
+  private extractValhallaMotorwaySegments(leg: any): TollSegment[] {
+    const maneuvers = Array.isArray(leg?.maneuvers) ? leg.maneuvers : [];
     const segments: TollSegment[] = [];
-    let current: { motorwayRef: string; entryBooth: string; kmMotorway: number } | null = null;
-    let exitBooth = '';
-    for (const leg of legs) {
-      const steps = Array.isArray(leg?.steps) ? leg.steps : [];
-      for (const step of steps) {
-        const ref = `${step?.ref || ''}`.trim();
-        const name = `${step?.name || ''}`.trim();
-        const isMotorway = this.isMotorwayStep(ref, name);
-        if (isMotorway) {
-          const motorwayRef = this.normalizeMotorwayRef(ref, name);
-          const booth = this.extractBoothFromStep(step, motorwayRef);
-          if (!current) {
-            current = { motorwayRef, entryBooth: booth || 'Casello entrata stimato', kmMotorway: 0 };
-          } else {
-            current.motorwayRef = this.mergeMotorwayRef(current.motorwayRef, motorwayRef);
-          }
-          current.kmMotorway += Number(step?.distance || 0) / 1000;
-          exitBooth = booth || exitBooth;
-          if (this.isTollBarrierStep(name) && current.kmMotorway > 0.5 && !this.sameBooth(current.entryBooth, booth)) {
-            const barrierBooth = booth || 'Barriera intermedia';
-            segments.push({
-              id: crypto.randomUUID(),
-              motorwayRef: current.motorwayRef,
-              entryBooth: current.entryBooth,
-              exitBooth: barrierBooth,
-              kmMotorway: +current.kmMotorway.toFixed(1),
-              manualCost: null
-            });
-            current = { motorwayRef: current.motorwayRef, entryBooth: barrierBooth, kmMotorway: 0 };
-            exitBooth = '';
-          }
-        } else if (current) {
-          segments.push({
-            id: crypto.randomUUID(),
-            motorwayRef: current.motorwayRef,
-            entryBooth: current.entryBooth,
-            exitBooth: this.extractBoothFromStep(step, current.motorwayRef) || exitBooth || 'Casello uscita stimato',
-            kmMotorway: +current.kmMotorway.toFixed(1),
-            manualCost: null
-          });
-          current = null;
-          exitBooth = '';
-        }
+    let current: { motorwayRef: string; km: number } | null = null;
+
+    const flush = () => {
+      if (current && current.km > 0.5) {
+        segments.push({
+          id: crypto.randomUUID(),
+          motorwayRef: current.motorwayRef,
+          entryBooth: 'Casello entrata stimato',
+          exitBooth: 'Casello uscita stimato',
+          kmMotorway: +current.km.toFixed(1),
+          manualCost: null,
+        });
+      }
+      current = null;
+    };
+
+    for (const maneuver of maneuvers) {
+      const names = Array.isArray(maneuver?.street_names) ? maneuver.street_names : [];
+      const ref = this.valhallaMotorwayRef(names, `${maneuver?.instruction || ''}`);
+      if (ref) {
+        if (!current) current = { motorwayRef: ref, km: 0 };
+        else current.motorwayRef = this.mergeMotorwayRef(current.motorwayRef, ref);
+        current.km += Number(maneuver?.length || 0);
+      } else {
+        flush();
       }
     }
-    if (current) {
-      segments.push({
-        id: crypto.randomUUID(),
-        motorwayRef: current.motorwayRef,
-        entryBooth: current.entryBooth,
-        exitBooth: exitBooth || 'Casello uscita stimato',
-        kmMotorway: +current.kmMotorway.toFixed(1),
-        manualCost: null
-      });
-    }
-    const normalized = segments.filter(seg => seg.kmMotorway > 0.5);
-    return this.mergeSegmentsWithoutRealBarrier(normalized);
+    flush();
+    return this.mergeSegmentsWithoutRealBarrier(segments);
   }
 
-  private isMotorwayStep(ref: string, name: string): boolean {
-    const text = `${ref} ${name}`.toLowerCase();
-    return /\b([ae]\d{1,3})\b/i.test(text) || text.includes('autostrada');
-  }
-
-  private normalizeMotorwayRef(ref: string, name: string): string {
-    const text = `${ref} ${name}`.toUpperCase();
-    const match = text.match(/\b([AE]\d{1,3})\b/);
-    if (match?.[1]) return match[1];
+  // Riconosce un riferimento autostradale (A1, A4, E 55...) dai nomi strada Valhalla
+  private valhallaMotorwayRef(names: string[], instruction: string): string {
+    const text = `${names.join(' ')} ${instruction}`.toUpperCase();
+    const match = text.match(/\b([AE])\s?(\d{1,3})\b/);
+    if (match) return `${match[1]}${match[2]}`;
     if (text.includes('AUTOSTRADA')) return 'AUTOSTRADA';
-    return 'TRATTA';
-  }
-
-  private normalizeBoothLabel(name: string, motorwayRef: string): string {
-    const clean = `${name || ''}`.replace(/\s+/g, ' ').trim();
-    if (!clean) return '';
-    const compact = clean.toLowerCase();
-    if (compact.includes('raccordo') || compact.includes('autostrada') || compact.includes('tangenziale') || compact.includes('strada') || compact.includes('svincolo')) return '';
-    if (compact.includes('casello')) return clean;
-    if (compact.includes('uscita')) return clean.replace(/uscita/i, 'Casello').trim();
-    if (compact.includes('barriera')) return clean;
-    if (compact.includes('stazione')) return clean;
-    if (motorwayRef && clean.toUpperCase() === motorwayRef.toUpperCase()) return '';
     return '';
   }
 
-  private extractBoothFromStep(step: any, motorwayRef: string): string {
-    const candidates = [
-      `${step?.destinations || ''}`.trim(),
-      `${step?.name || ''}`.trim(),
-      `${step?.maneuver?.instruction || ''}`.trim()
-    ].filter(Boolean);
-    for (const candidate of candidates) {
-      const normalized = this.normalizeBoothLabel(candidate, motorwayRef);
-      if (normalized) return normalized;
+  // Decodifica una polyline con precisione 1e6 in coppie [lat, lon] per la mappa
+  private decodePolyline6(encoded: string): [number, number][] {
+    const coordinates: [number, number][] = [];
+    let index = 0;
+    let lat = 0;
+    let lon = 0;
+    while (index < encoded.length) {
+      let result = 0;
+      let shift = 0;
+      let byte: number;
+      do {
+        byte = encoded.charCodeAt(index++) - 63;
+        result |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20);
+      lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+
+      result = 0;
+      shift = 0;
+      do {
+        byte = encoded.charCodeAt(index++) - 63;
+        result |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20);
+      lon += (result & 1) ? ~(result >> 1) : (result >> 1);
+
+      coordinates.push([lat / 1e6, lon / 1e6]);
     }
-    return '';
+    return coordinates;
   }
 
   private mergeMotorwayRef(currentRef: string, nextRef: string): string {
@@ -872,11 +950,6 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
     const parts = current.split('/').map(x => x.trim()).filter(Boolean);
     if (parts.includes(next)) return current;
     return `${current}/${next}`;
-  }
-
-  private isTollBarrierStep(name: string): boolean {
-    const value = `${name || ''}`.toLowerCase();
-    return value.includes('barriera');
   }
 
   private mergeSegmentsWithoutRealBarrier(segments: TollSegment[]): TollSegment[] {
@@ -902,27 +975,12 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
     }];
   }
 
-  private sameBooth(a: string, b: string): boolean {
-    const normalize = (value: string) => `${value || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const left = normalize(a);
-    const right = normalize(b);
-    if (!left || !right) return false;
-    return left === right;
-  }
-
-  private estimateTollOneWay(distanceKm: number, motorwayKm: number): number | null {
-    if (!Number.isFinite(distanceKm) || distanceKm <= 0) return null;
-    if (!Number.isFinite(motorwayKm) || motorwayKm <= 1) return 0;
-    const rate = TOLL_RATES[this.tollVehicleType]?.ratePerKm ?? 0.085;
-    const estimated = Math.max(1.8, motorwayKm * rate + 1.5);
-    return +estimated.toFixed(2);
-  }
-
   private createFallbackItinerary(origin: [number, number], dest: [number, number]): ItineraryOption {
     const distanceKm  = +this.haversine(origin, dest).toFixed(1);
     const durationMin = Math.max(1, Math.round((distanceKm / 60) * 60));
     return {
       id: 'route-fallback',
+      category: 'standard',
       label: 'Itinerario diretto',
       distanceKm,
       durationMin,
@@ -1198,6 +1256,7 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.itineraryOptions = [{
       id: `saved-${expense.id}`,
+      category: 'standard',
       label: `${expense.routeLabel || 'Percorso salvato'}`,
       distanceKm: Number(expense.distanceKm || 0),
       durationMin: Math.max(1, Number(expense.durationMin || 1)),
@@ -1231,7 +1290,8 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
 
   openAssignEventModal(expense: Expense): void {
     this.assignTargetExpenseId = expense.id;
-    const allEvents: EventDetail[] = readEventsForDisplay();
+    // Tutti gli eventi (nessun cutoff) così le spese possono agganciarsi anche a eventi passati
+    const allEvents: EventDetail[] = readEventsWithBackfill();
     const activeEvents = allEvents
       .filter(e => `${e?.date || ''}`.trim())
       .sort((a, b) => `${b.date || ''}`.localeCompare(`${a.date || ''}`));
@@ -1438,10 +1498,40 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // ─── Delete / sync ─────────────────────────────────────────────────────────
-  deleteExpense(id: string) {
-    this.expenses = this.expenses.filter(e => e.id !== id);
+  // Stato della modale di conferma eliminazione spesa
+  deleteConfirm = { open: false, id: '', label: '' };
+
+  // Spese visibili in elenco (esclude quelle soft-deleted, mantenute per la reportistica)
+  get activeExpenses(): Expense[] {
+    return this.expenses.filter(e => !e.deletedAt);
+  }
+
+  // Apre la modale di conferma prima di eliminare una spesa
+  requestDeleteExpense(expense: Expense): void {
+    this.deleteConfirm = {
+      open: true,
+      id: expense.id,
+      label: `${this.formatExpenseAddress(expense.origin)} → ${this.formatExpenseAddress(expense.destination)}`
+    };
+  }
+
+  cancelDeleteExpense(): void {
+    this.deleteConfirm = { open: false, id: '', label: '' };
+  }
+
+  // Conferma: soft delete (marca deletedAt) così la spesa resta in reportistica
+  confirmDeleteExpense(): void {
+    const id = this.deleteConfirm.id;
+    if (!id) {
+      this.cancelDeleteExpense();
+      return;
+    }
+    this.expenses = this.expenses.map(e =>
+      e.id === id ? { ...e, deletedAt: new Date().toISOString() } : e
+    );
     localStorage.setItem('mm_expenses', JSON.stringify(this.expenses));
     void this.syncSupabaseExpenses();
+    this.cancelDeleteExpense();
   }
 
   private async syncSupabaseExpenses(): Promise<void> {

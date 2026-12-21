@@ -1,9 +1,12 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { FormBuilder, Validators } from '@angular/forms';
 import { ArchiveEntity, SupabaseService } from '../../core/supabase.service';
 
 @Component({
   selector: 'app-archive',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './archive.component.html',
   styleUrls: ['./archive.component.scss']
 })

@@ -1,9 +1,17 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { FormBuilder, Validators } from '@angular/forms';
 import { EventDetail } from '../../models/event-detail';
 import { Router } from '@angular/router';
 import { SupabaseService } from '../../core/supabase.service';
-import { readEventsWithBackfill, persistEventsWithSync, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill, persistEventsWithSync } from '../../core/local-storage.service';
+
+// Helper per parsing JSON sicuro da localStorage
+function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try { return JSON.parse(raw) as T; }
+  catch { return fallback; }
+}
 
 type School = {
   id: string;
@@ -77,6 +85,8 @@ type GradeCategoryKey = 'gradeTechnique' | 'gradeSound' | 'gradeRhythm' | 'grade
 
 @Component({
   selector: 'app-teaching',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './teaching.component.html',
   styleUrls: ['./teaching.component.scss']
 })
@@ -158,15 +168,15 @@ export class TeachingComponent implements OnInit {
   constructor(private fb: FormBuilder, private router: Router, private supabase: SupabaseService) {}
 
   ngOnInit(): void {
-    const profile = JSON.parse(localStorage.getItem('mm_profile_snapshot') || '{}');
+    const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     if (profile?.isTeacher !== true) {
       this.router.navigateByUrl('/dashboard');
       return;
     }
-    this.schools = JSON.parse(localStorage.getItem('mm_teaching_schools') || '[]');
-    this.students = JSON.parse(localStorage.getItem('mm_teaching_students') || '[]');
-    this.sessions = this.normalizeSessions(JSON.parse(localStorage.getItem('mm_teaching_sessions') || '[]'));
-    this.servicePayments = JSON.parse(localStorage.getItem('mm_service_payments') || '[]');
+    this.schools = safeParse<School[]>(localStorage.getItem('mm_teaching_schools'), []);
+    this.students = safeParse<Student[]>(localStorage.getItem('mm_teaching_students'), []);
+    this.sessions = this.normalizeSessions(safeParse<any[]>(localStorage.getItem('mm_teaching_sessions'), []));
+    this.servicePayments = safeParse<ServicePayment[]>(localStorage.getItem('mm_service_payments'), []);
     this.contacts = this.readContacts();
     this.sessions = this.normalizeSessions(this.mergeLessonsFromAgenda(this.sessions));
     localStorage.setItem('mm_teaching_sessions', JSON.stringify(this.sessions));
@@ -365,7 +375,7 @@ export class TeachingComponent implements OnInit {
   saveInlineContact(target: 'school' | 'student' | 'session'): void {
     const name = `${this.newContact.displayName || ''}`.trim();
     if (!name) return;
-    const all = JSON.parse(localStorage.getItem('mm_contacts') || '[]');
+    const all = safeParse<any[]>(localStorage.getItem('mm_contacts'), []);
     const created = {
       id: crypto.randomUUID(),
       type: target === 'school' ? 'school' : (target === 'student' ? 'student' : this.newContact.type),
@@ -626,9 +636,11 @@ export class TeachingComponent implements OnInit {
     </body></html>`;
     const win = window.open('', '_blank');
     if (!win) return;
-    win.document.open();
-    win.document.write(reportHtml);
-    win.document.close();
+    // Trasferisco head/body nel nuovo documento evitando document.write (deprecato)
+    const doc = new DOMParser().parseFromString(reportHtml, 'text/html');
+    win.document.title = doc.title;
+    win.document.head.innerHTML = doc.head.innerHTML;
+    win.document.body.innerHTML = doc.body.innerHTML;
     win.focus();
     setTimeout(() => win.print(), 280);
   }
@@ -666,7 +678,8 @@ export class TeachingComponent implements OnInit {
   }
 
   private mergeLessonsFromAgenda(current: TeachingSession[]): TeachingSession[] {
-    const events: EventDetail[] = readEventsForDisplay();
+    // Tutte le lezioni dall'agenda (nessun cutoff) per non perdere lo storico nelle sessioni
+    const events: EventDetail[] = readEventsWithBackfill();
     const byId = new Map(current.map(session => [session.id, session]));
     events
       .filter(event => event.type === 'lesson')
@@ -734,7 +747,7 @@ export class TeachingComponent implements OnInit {
   private sessionWhatsAppNumber(session: TeachingSession): string {
     const contactId = `${session.contactId || ''}`;
     if (!contactId) return '';
-    const rawContacts = JSON.parse(localStorage.getItem('mm_contacts') || '[]');
+    const rawContacts = safeParse<any[]>(localStorage.getItem('mm_contacts'), []);
     const contact = Array.isArray(rawContacts) ? rawContacts.find((x: any) => `${x?.id || ''}` === contactId) : null;
     const raw = `${contact?.phone || contact?.parentPhone || ''}`.trim();
     return raw.replace(/[^\d]/g, '');
@@ -822,7 +835,7 @@ export class TeachingComponent implements OnInit {
   }
 
   private async syncSupabaseEvents(): Promise<void> {
-    const profile = JSON.parse(localStorage.getItem('mm_profile_snapshot') || '{}');
+    const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     const musicianId = `${profile.id || localStorage.getItem('musicianId') || ''}`.trim();
     if (!musicianId) return;
     try {
@@ -831,7 +844,7 @@ export class TeachingComponent implements OnInit {
   }
 
   private async syncSupabaseContacts(): Promise<void> {
-    const profile = JSON.parse(localStorage.getItem('mm_profile_snapshot') || '{}');
+    const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     const musicianId = `${profile.id || localStorage.getItem('musicianId') || ''}`.trim();
     if (!musicianId) return;
     try {
@@ -852,7 +865,7 @@ export class TeachingComponent implements OnInit {
   }
 
   private readContacts(): ContactEntry[] {
-    const parsed = JSON.parse(localStorage.getItem('mm_contacts') || '[]');
+    const parsed = safeParse<any[]>(localStorage.getItem('mm_contacts'), []);
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map((x: any): ContactEntry => ({

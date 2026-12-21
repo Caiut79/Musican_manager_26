@@ -1,5 +1,9 @@
 {
   "extends": ["html-validate:recommended"],
+  "plugins": ["html-validate-angular"],
+  "transform": {
+    "^.*\\.html$": "html-validate-angular:html"
+  },
   "rules": {
     "attr-case": "off",
     "no-inline-style": "error"

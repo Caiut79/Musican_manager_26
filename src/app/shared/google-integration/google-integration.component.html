@@ -1,535 +1,44 @@
 <section class="gcal-card">
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <!-- 🛠️  INTESTAZIONE: MANUTENZIONE DATI (solo strumenti locali)         -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
   <header class="gcal-head">
     <div class="gcal-head-left">
       <div class="gcal-icon" aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="38" height="38" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Google Calendar">
+        <svg viewBox="0 0 48 48" width="38" height="38" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Manutenzione dati">
           <defs>
-            <linearGradient id="gcalBlue" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#4285F4"/>
-              <stop offset="100%" stop-color="#3367D6"/>
-            </linearGradient>
-            <linearGradient id="gcalRed" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#EA4335"/>
-              <stop offset="100%" stop-color="#D93025"/>
+            <linearGradient id="maintBlueGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#64748b"/>
+              <stop offset="100%" stop-color="#334155"/>
             </linearGradient>
           </defs>
-          <rect x="4" y="10" width="40" height="32" rx="5" ry="5" fill="url(#gcalBlue)"/>
-          <rect x="4" y="10" width="40" height="9" fill="url(#gcalRed)" opacity="0.85"/>
-          <rect x="10" y="4" width="4" height="12" rx="2" fill="#fff"/>
-          <rect x="34" y="4" width="4" height="12" rx="2" fill="#fff"/>
-          <text x="24" y="36" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">
-            {{ todayDayNumber }}
-          </text>
+          <rect x="6" y="6" width="36" height="36" rx="9" fill="url(#maintBlueGrad)"/>
+          <!-- Simbolo ingranaggio stilizzato (manutenzione) -->
+          <circle cx="24" cy="24" r="7" fill="#fff"/>
+          <circle cx="24" cy="24" r="3" fill="#334155"/>
+          <g stroke="#fff" stroke-width="3" stroke-linecap="round">
+            <path d="M24 9 L24 14"/>
+            <path d="M24 34 L24 39"/>
+            <path d="M9 24 L14 24"/>
+            <path d="M34 24 L39 24"/>
+          </g>
         </svg>
       </div>
       <div class="gcal-head-copy">
-        <h2 class="gcal-title">Google Calendar</h2>
+        <h2 class="gcal-title">Manutenzione dati</h2>
         <div class="gcal-subtitle-row">
-          <span class="gcal-badge" [ngClass]="statusColorClass"></span>
-          <span class="gcal-status">{{ statusLabel }}</span>
+          <span class="gcal-status">Strumenti locali — i tuoi dati restano solo sul browser</span>
         </div>
       </div>
-    </div>
-    <div class="gcal-head-actions">
-      <ng-container [ngSwitch]="state">
-        <button
-          *ngSwitchCase="'not_configured'"
-          type="button"
-          class="btn-primary"
-          (click)="toggleInstructions()"
-          [disabled]="false">
-          Configura
-        </button>
-        <button
-          *ngSwitchCase="'disconnected'"
-          type="button"
-          class="btn-primary"
-          (click)="onConnectClick()"
-          [disabled]="false">
-          Connetti Google Calendar
-        </button>
-        <button
-          *ngSwitchCase="'expired'"
-          type="button"
-          class="btn-primary"
-          (click)="onConnectClick()"
-          [disabled]="false">
-          Riconnetti
-        </button>
-        <button
-          *ngSwitchCase="'connected'"
-          type="button"
-          class="btn-danger-outline"
-          (click)="onDisconnectClick()">
-          Disconnetti
-        </button>
-      </ng-container>
-      <button
-        type="button"
-        class="btn-ghost"
-        (click)="toggleInstructions()"
-        *ngIf="showInstructions || state === 'not_configured'">
-        {{ showInstructions ? 'Nascondi istruzioni' : 'Mostra istruzioni' }}
-      </button>
     </div>
   </header>
 
   <!-- ════════════════════════════════════════════════════════════════════ -->
-  <!-- 📝  BARRA SUPERIORE: MODIFICA / SALVA / ANNULLA preferenze          -->
+  <!-- 🧹  SEZIONE PULIZIA PASSATO (solo App)                              -->
   <!-- ════════════════════════════════════════════════════════════════════ -->
-  <div class="gcal-edit-bar" [class.gcal-edit-bar--editing]="editingMode">
-    <div class="gcal-edit-bar-left">
-      <span class="gcal-badge-mode" *ngIf="!editingMode">
-        🔒 Sola lettura · clicca <b>MODIFICA</b> per cambiare preferenze
-      </span>
-      <span class="gcal-badge-mode gcal-badge-mode--active" *ngIf="editingMode">
-        ✏️ <b>Modifiche in corso</b> ·
-        <ng-container *ngIf="isDirtyDraft">salva o annulla prima di uscire!</ng-container>
-        <ng-container *ngIf="!isDirtyDraft">nessuna modifica ancora.</ng-container>
-      </span>
-    </div>
-    <div class="gcal-edit-bar-right">
-      <!-- MODALITÀ SOLA LETTURA: solo pulsante MODIFICA -->
-      <button type="button" class="btn-primary btn-primary--edit"
-        *ngIf="!editingMode"
-        (click)="onStartEditGoogle()">
-        🔓 MODIFICA Preferenze Google
-      </button>
-      <!-- MODALITÀ EDITING: SALVA + ANNULLA  -->
-      <ng-container *ngIf="editingMode">
-        <button type="button" class="btn-primary btn-primary--save"
-          (click)="onSaveAllGoogle()"
-          [disabled]="!isDirtyDraft">
-          ✅ SALVA Tutte le Modifiche
-        </button>
-        <button type="button" class="btn-outline btn-outline--cancel"
-          (click)="onCancelEditGoogle()">
-          ↩️ ANNULLA
-        </button>
-      </ng-container>
-    </div>
-  </div>
-
-  <!-- Messaggio SALVATO o ERRORE dopo il salvataggio -->
-  <div class="gcal-save-message" *ngIf="savedMessage"
-    [class.gcal-save-message--error]="savedMessageIsError">
-    <pre>{{ savedMessage }}</pre>
-  </div>
-  <!-- ════════════════════════════════════════════════════════════════════ -->
-
-  <div class="gcal-instructions" *ngIf="showInstructions">
-    <h3>Come configurare Google Calendar (5 passaggi)</h3>
-    <ol>
-      <li>
-        Apri la <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a>
-        e crea un nuovo progetto (es. "Musican Manager").
-      </li>
-      <li>
-        Vai in <strong>API e Servizi → Libreria</strong>, cerca
-        <em>"Google Calendar API"</em> e clicca <strong>Abilita</strong>.
-      </li>
-      <li>
-        Vai in <strong>API e Servizi → Schermata consenso OAuth</strong>:
-        seleziona <em>"Esterno"</em> e completa la procedura.
-        Nella sezione <strong>Ambiti</strong> aggiungi
-        <code>https://www.googleapis.com/auth/calendar</code>
-        (permesso completo che include lista calendari e eventi CRUD).
-        Nella sezione <strong>Utenti di prova</strong> aggiungi la tua email Google.
-      </li>
-      <li>
-        Vai in <strong>API e Servizi → Credenziali → Crea credenziali → ID client OAuth 2.0</strong>:
-        come <em>Tipo applicazione</em> scegli <strong>"Applicazione Web"</strong>.
-        In <strong>Autorizza origini JavaScript</strong> inserisci
-        <code>http://localhost:4200</code> e l'URL di produzione.
-      </li>
-      <li>
-        Copia l'<strong>ID client</strong> (formato
-        <code>12345-abc.apps.googleusercontent.com</code>)
-        e <strong>incollalo nella casella sottostante</strong>,
-        poi clicca <strong>Salva</strong>. Non serve più modificare file.
-      </li>
-    </ol>
-  </div>
-
-  <!-- Sezione inserimento Client ID OAuth 2.0 (UI, senza edit file) -->
-  <div class="gcal-body" *ngIf="state !== 'connecting' && state !== 'connected' && state !== 'error'">
-    <div class="gcal-row">
-      <label class="gcal-field-label" for="gcal-clientid">Client ID OAuth 2.0</label>
-      <div class="gcal-field-row">
-        <input
-          id="gcal-clientid"
-          class="gcal-input"
-          type="text"
-          [(ngModel)]="draft.clientId"
-          (ngModelChange)="_markDirty()"
-          placeholder="es. 1234567890-abc123.apps.googleusercontent.com"
-          [disabled]="!editingMode"
-          autocomplete="off"
-          spellcheck="false">
-        <button
-          type="button"
-          class="btn-primary"
-          (click)="onSaveAllGoogle()"
-          [disabled]="!editingMode || !draft.clientId?.trim()"
-          *ngIf="editingMode">
-          💾 SALVA (conferma tutto)
-        </button>
-        <button
-          type="button"
-          class="btn-primary"
-          (click)="onStartEditGoogle()"
-          *ngIf="!editingMode">
-          🔓 MODIFICA
-        </button>
-      </div>
-      <p class="gcal-field-hint" *ngIf="!clientIdMessage">
-        Inserisci l'ID client creato dalla Google Cloud Console. Le preferenze si
-        confermano con il tasto <b>SALVA in alto</b> dopo ogni modifica.
-      </p>
-      <p class="gcal-message"
-         *ngIf="clientIdMessage"
-         [class.is-error]="clientIdMessageIsError">
-        {{ clientIdMessage }}
-      </p>
-    </div>
-  </div>
-
-  <ng-container [ngSwitch]="state">
-    <div *ngSwitchCase="'connected'" class="gcal-body">
-      <div class="gcal-row">
-        <label class="gcal-field-label">Calendario di destinazione</label>
-        <div class="gcal-field-row">
-          <select
-            class="gcal-select"
-            [disabled]="loadingCalendars || !editingMode"
-            [value]="draft.selectedCalendarId"
-            (change)="onCalendarChange($any($event.target).value)">
-            <option value="" *ngIf="!draft.selectedCalendarId">Carica elenco calendari</option>
-            <option *ngFor="let c of calendars" [value]="c.id">
-              {{ c.summary }}
-            </option>
-          </select>
-          <button
-            type="button"
-            class="btn-outline"
-            (click)="loadCalendarsAndAutoPick()"
-            [disabled]="loadingCalendars">
-            Aggiorna elenco
-          </button>
-        </div>
-        <p class="gcal-field-hint">
-          Attuale: <strong *ngIf="selectedCalendarSummary">{{ selectedCalendarSummary }}</strong>
-          <span *ngIf="!selectedCalendarSummary">（nessuno ancora selezionato）</span>
-        </p>
-        <div class="gcal-warning" *ngIf="!selectedCalendarId">
-          <span class="gcal-warning-icon" aria-hidden="true">⚠️</span>
-          <div class="gcal-warning-text">
-            <strong>Push automatico disattivato!</strong><br>
-            Seleziona un calendario in elenco per sincronizzare gli eventi che crei nell'app
-            direttamente nel tuo Google Calendar. Senza un calendario selezionato,
-            gli eventi rimarranno solo in locale (non verranno inviati a Google).
-          </div>
-        </div>
-      </div>
-
-      <div class="gcal-row gcal-row-2col">
-        <div class="gcal-col">
-          <div class="gcal-last-sync-label">Ultima sincronizzazione</div>
-          <div class="gcal-last-sync-value">{{ formatSyncAtLabel() }}</div>
-          <div class="gcal-last-sync-report" *ngIf="rptHasAny">
-            <span class="report-chip chip-imported" *ngIf="rptImported">{{ rptImported }} nuovi</span>
-            <span class="report-chip chip-updated" *ngIf="rptUpdated">{{ rptUpdated }} aggiornati</span>
-            <span class="report-chip chip-skipped" *ngIf="rptSkipped">{{ rptSkipped }} saltati</span>
-            <span class="report-chip chip-conflicts" *ngIf="rptConflicts">{{ rptConflicts }} conflitti</span>
-          </div>
-        </div>
-        <div class="gcal-col gcal-col-actions">
-          <button
-            type="button"
-            class="btn-primary"
-            (click)="runSyncFromGoogle()"
-            [disabled]="!canSync">
-            Sincronizza da Google Calendar
-          </button>
-          <div class="gcal-sync-hint" *ngIf="!selectedCalendarId">
-            Scegli un calendario prima di sincronizzare.
-          </div>
-        </div>
-      </div>
-
-      <div class="gcal-message" *ngIf="syncMessage" [class.is-error]="syncHasError">
-        {{ syncMessage }}
-      </div>
-    </div>
-
-    <div *ngSwitchCase="'expired'" class="gcal-body">
-      <div class="gcal-row">
-        <p class="gcal-field-hint">
-          La sessione Google è scaduta. Clicca <strong>Riconnetti</strong> in alto per ripristinare la sincronizzazione.
-        </p>
-      </div>
-    </div>
-  </ng-container>
-
-  <footer class="gcal-foot">
-    <p>
-      Salvataggio prima in locale, poi invio a Google. Import manuale per modifiche da Google.
-    </p>
-  </footer>
-
-  <!-- ══════════════════════════════════════════════════════════════════════════
-       1️⃣ 📡 GRUPPO 1: Connessione Google & Credenziali
-       (tutto quello che serve per collegarsi: istruzioni, client id, tendina calendari)
-       ══════════════════════════════════════════════════════════════════════════ -->
-  <section class="gcal-section-group" aria-label="Gruppo 1 - Connessione e credenziali Google">
-    <header class="gcal-section-header gcal-section-header--blue">
-      <div class="gcal-section-icon" aria-hidden="true">📡</div>
-      <div class="gcal-section-title-wrap">
-        <h3 class="gcal-section-title">Connessione Google &amp; Credenziali</h3>
-        <p class="gcal-section-subtitle">
-          Configura OAuth, collega il tuo account e scegli il calendario dove
-          l'app scriverà i tuoi eventi.
-        </p>
-      </div>
-    </header>
-  </section>
-
-  <!-- ══════════════════════════════════════════════════════════════════════════
-       2️⃣ 🔄 GRUPPO 2: Sincronizzazione & Manutenzione
-       (Cutoff, Pulizia Passato, Deduplica, Reset)
-       ══════════════════════════════════════════════════════════════════════════ -->
-  <section class="gcal-section-group" aria-label="Gruppo 2 - Sincronizzazione e strumenti manutenzione">
-    <header class="gcal-section-header gcal-section-header--green">
-      <div class="gcal-section-icon" aria-hidden="true">🔄</div>
-      <div class="gcal-section-title-wrap">
-        <h3 class="gcal-section-title">Sincronizzazione &amp; Manutenzione</h3>
-        <p class="gcal-section-subtitle">
-          Filtra la data di inizio sincronizzazione, pulisci lo storico
-          passato, rimuovi duplicati o resetta completamente per un nuovo
-          calendario Google.
-        </p>
-      </div>
-    </header>
-  </section>
-
-  <!-- ══════════════════════════════════════════════════════════════════════════
-       3️⃣ 📝 GRUPPO 3: Formato Note Google Calendar
-       (11 checkbox filtro cosa includere in description + ANTEPRIMA LIVE)
-       ══════════════════════════════════════════════════════════════════════════ -->
-  <section
-    class="gcal-notes-section"
-    aria-label="Formato delle note che vengono inviate a Google Calendar">
-
-    <header class="gcal-notes-head">
-      <div class="gcal-notes-icon" aria-hidden="true">
-        <!-- SVG Calendario con PENNINO / documento (gradient verde/azzurro, no emoji) -->
-        <svg viewBox="0 0 48 48" width="40" height="40" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Formato note">
-          <defs>
-            <linearGradient id="notesVioletGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#7c3aed"/>
-              <stop offset="100%" stop-color="#4f46e5"/>
-            </linearGradient>
-            <linearGradient id="notesYellowGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#fde68a"/>
-              <stop offset="100%" stop-color="#f59e0b"/>
-            </linearGradient>
-          </defs>
-          <!-- Calendario di sfondo -->
-          <rect x="4" y="8" width="40" height="34" rx="5.5" fill="#fff7ed" stroke="#4f46e5" stroke-width="2.2"/>
-          <rect x="4" y="8" width="40" height="9" rx="5.5" fill="url(#notesVioletGrad)"/>
-          <rect x="10" y="3" width="4" height="12" rx="2" fill="#fff"/>
-          <rect x="34" y="3" width="4" height="12" rx="2" fill="#fff"/>
-          <!-- Righe mini evento nel calendario -->
-          <rect x="10" y="22" width="20" height="3" rx="1.5" fill="#4f46e5" opacity="0.65"/>
-          <rect x="10" y="28" width="28" height="3" rx="1.5" fill="#4f46e5" opacity="0.45"/>
-          <rect x="10" y="34" width="14" height="3" rx="1.5" fill="#4f46e5" opacity="0.35"/>
-          <!-- Pennino angolo (simbolo "formato note / edit") -->
-          <g transform="translate(32, 20) rotate(-12)">
-            <path d="M 0 12 L 12 0 L 18 6 L 6 18 Z" fill="url(#notesYellowGrad)" stroke="#92400e" stroke-width="1.4" stroke-linejoin="round"/>
-            <path d="M -1 13 L 7 13 L 7 20 L -1 20 Z" fill="#111827"/>
-          </g>
-        </svg>
-      </div>
-      <div class="gcal-notes-head-copy">
-        <h3 class="gcal-notes-title">📝  Formato Note Google Calendar</h3>
-        <p class="gcal-notes-subtitle">
-          Decidi <strong>cosa includere nel campo &quot;Note / Descrizione&quot;</strong> degli
-          eventi inviati a Google. Modificando una qualsiasi spunta,
-          l&apos;anteprima sulla destra si <strong>aggiorna istantaneamente</strong>.
-          &nbsp;⚠️&nbsp; Se condividi il calendario con persone esterne al team,
-          disattiva &quot;Compenso Netto&quot; per motivi di privacy.
-        </p>
-      </div>
-    </header>
-
-    <!-- Corpo sezione Note: 2 colonne (checkbox · anteprima) -->
-    <div class="gcal-notes-body">
-
-      <!-- Colonna SX: 11 Checkbox + pulsanti "Svuota" / "Default" -->
-      <div class="gcal-notes-col-checks">
-
-        <div class="gcal-notes-checks-grid" role="group" aria-label="11 checkbox preferenze note Google">
-          <label
-            class="gcal-note-check"
-            *ngFor="let f of noteFormatFields"
-            [class.gcal-note-check--sensitive]="f.sensitive"
-            [class.gcal-note-check--disabled]="!editingMode">
-            <span class="gcal-note-check-box">
-              <input
-                type="checkbox"
-                [checked]="draft.noteFormat[f.key]"
-                (change)="onNoteCheckboxToggle(f.key)"
-                [disabled]="!editingMode"
-                [attr.aria-label]="f.label">
-              <span class="gcal-note-check-mark" aria-hidden="true"></span>
-            </span>
-            <span class="gcal-note-check-copy">
-              <span class="gcal-note-check-label">{{ f.label }}</span>
-              <span class="gcal-note-check-desc" *ngIf="f.desc">{{ f.desc }}</span>
-            </span>
-          </label>
-        </div>
-
-        <div class="gcal-notes-quick-actions">
-          <button
-            type="button"
-            class="btn-outline gcal-notes-btn"
-            (click)="onNoteFormatClearAll()"
-            [disabled]="!editingMode">
-            🗑️  Disattiva tutto
-          </button>
-          <button
-            type="button"
-            class="btn-outline gcal-notes-btn"
-            (click)="onNoteFormatResetDefaults()"
-            [disabled]="!editingMode">
-            ✅  Ripristina consigliati
-          </button>
-        </div>
-
-        <p class="gcal-notes-privacy-hint">
-          🔒 <strong>Le tue preferenze sono private.</strong> Si confermano con il
-          pulsante <b>SALVA in alto</b> in questa pagina. Poi vengono salvate
-          solo nel <code>localStorage</code> del tuo browser (chiave
-          <code>mm_gcal_settings.noteFormat</code>), NON vengono inviate a
-          nessun server, né a Google, né a Supabase.
-        </p>
-      </div>
-
-      <!-- Colonna DX: ANTEPRIMA LIVE card stile Google -->
-      <div class="gcal-notes-col-preview">
-        <section class="gcal-note-preview" aria-label="Anteprima nota Google di esempio">
-          <header class="gcal-note-preview-head">
-            <div class="gcal-note-preview-head-icon" aria-hidden="true">📝</div>
-            <div>
-              <p class="gcal-note-preview-kicker">Anteprima Nota Google</p>
-              <p class="gcal-note-preview-title">{{ previewSampleEvent.title }}</p>
-            </div>
-          </header>
-          <pre class="gcal-note-preview-body">{{ notePreviewText }}</pre>
-          <footer class="gcal-note-preview-foot">
-            <p>
-              🎯 <strong>Stesso formato 1:1</strong> che vedrai dentro Google
-              Calendar. Ogni evento creato o modificato da adesso in poi
-              userà questa configurazione.
-            </p>
-          </footer>
-        </section>
-      </div>
-
-    </div>
-  </section>
-  <section class="gcal-cutoff-section" aria-label="Filtro data di inizio sincronizzazione con Google Calendar">
-    <header class="gcal-cutoff-head">
-      <div class="gcal-cutoff-icon" aria-hidden="true">
-        <!-- Icona SVG a gradiente (NON emoji!) — Filtro + Calendario (icona professionale) -->
-        <svg viewBox="0 0 48 48" width="38" height="38" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Filtro sincronizzazione">
-          <defs>
-            <linearGradient id="cutoffGreenGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#10b981"/>
-              <stop offset="100%" stop-color="#047857"/>
-            </linearGradient>
-            <linearGradient id="cutoffHandleGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#fcd34d"/>
-              <stop offset="100%" stop-color="#f59e0b"/>
-            </linearGradient>
-          </defs>
-          <!-- Sfondo calendario -->
-          <rect x="5" y="9" width="38" height="34" rx="5" ry="5" fill="url(#cutoffGreenGrad)" stroke="#064e3b" stroke-width="2"/>
-          <rect x="5" y="9" width="38" height="8" rx="5" ry="5" fill="#ef4444" opacity="0.88"/>
-          <rect x="11" y="4" width="3.6" height="12" rx="1.8" fill="#fff"/>
-          <rect x="34" y="4" width="3.6" height="12" rx="1.8" fill="#fff"/>
-          <!-- Simbolo filtro a imbuto (icona standard UI) -->
-          <path d="M15 25 L33 25 L26 34 L26 40 L22 40 L22 34 Z" fill="url(#cutoffHandleGrad)" stroke="#92400e" stroke-width="1.4" stroke-linejoin="round"/>
-          <!-- Cerchio piccolo su maniglia filtro (simbolo "da/from") -->
-          <circle cx="24" cy="21" r="2.6" fill="#fff" opacity="0.92"/>
-        </svg>
-      </div>
-      <div class="gcal-cutoff-head-copy">
-        <h3 class="gcal-cutoff-title">🎚️  Filtro sincronizzazione</h3>
-        <p class="gcal-cutoff-subtitle">
-          Decidi <strong>da quale data</strong> l'applicazione deve sincronizzare gli eventi con il tuo Google Calendar.
-          <br>
-          Qualsiasi evento <strong>precedente</strong> alla data scelta verrà <em>ignorato completamente</em>:
-          non verrà importato nel calendario dell'app, e nessuna modifica o cancellazione locale verrà riportata su Google per quelle date.
-        </p>
-      </div>
-    </header>
-
-    <div class="gcal-row">
-      <label class="gcal-field-label" for="gcal-sync-start">
-        🔎  <strong>Sincronizza da:</strong>
-      </label>
-      <div class="gcal-field-row">
-        <input
-          id="gcal-sync-start"
-          class="gcal-input gcal-input-date"
-          type="date"
-          [(ngModel)]="draft.syncStartDate"
-          (ngModelChange)="_markDirty()"
-          [disabled]="!editingMode"
-          aria-label="Seleziona la data da cui iniziare la sincronizzazione">
-        <button
-          type="button"
-          class="btn-primary"
-          (click)="onSaveAllGoogle()"
-          [disabled]="!editingMode || !draft.syncStartDate"
-          *ngIf="editingMode">
-          💾  Conferma con SALVA
-        </button>
-        <button
-          type="button"
-          class="btn-outline"
-          (click)="onResetSyncStartDateToToday()"
-          [disabled]="!editingMode"
-          title="Riporta il filtro alla data odierna (consigliato per nuovi utenti)">
-          📍  Oggi
-        </button>
-      </div>
-      <p class="gcal-field-hint" *ngIf="(draft.syncStartDateDisplay || syncStartDateDisplay) && !syncStartDateMessage">
-        ✅  <strong>Attuale:</strong> stai sincronizzando dal
-        <strong>{{ draft.syncStartDateDisplay || syncStartDateDisplay }}</strong>.
-        &nbsp;
-        <span class="gcal-hint-sep">·</span>&nbsp;
-        💡 <em>Consiglio per i nuovi utenti:</em> se è la prima volta che colleghi il calendario,
-        entra in MODIFICA e usa il pulsante <strong>"📍 Oggi"</strong> per evitare di importare tutto lo storico passato,
-        poi clicca SALVA.
-      </p>
-      <p class="gcal-message gcal-message--multiline"
-         *ngIf="syncStartDateMessage"
-         [class.is-error]="syncStartDateMessageIsError">
-        {{ syncStartDateMessage }}
-      </p>
-    </div>
-  </section>
-
-  <!-- ══════════════════════════════════════════════════════════════════════════
-       SEZIONE PULIZIA PASSATO (solo App, NON Google Calendar!)
-       ══════════════════════════════════════════════════════════════════════════ -->
   <section class="gcal-wipe-section" aria-label="Pulizia eventi passati dalla applicazione">
     <header class="gcal-wipe-head">
       <div class="gcal-wipe-icon" aria-hidden="true">
-        <!-- Icone SVG stilizzate, gradienti, NON emoji (profilo Claudio) -->
         <svg viewBox="0 0 48 48" width="38" height="38" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pulizia">
           <defs>
             <linearGradient id="wipeGreenGrad" x1="0" y1="0" x2="1" y2="1">
@@ -551,9 +60,8 @@
       <div class="gcal-wipe-head-copy">
         <h3 class="gcal-wipe-title">Pulizia passato</h3>
         <p class="gcal-wipe-subtitle">
-          Elimina concerti / lezioni / DJ set con data <strong>precedente a oggi</strong>
-          — <em><strong>SOLO dalla Musican Manager</strong></em>.
-          Google Calendar <strong>non viene toccato</strong> in nessun modo.
+          Elimina concerti / lezioni / DJ set con data <strong>precedente a oggi</strong>.
+          Prima della cancellazione viene creato un <strong>backup completo</strong> nel browser.
         </p>
       </div>
     </header>
@@ -579,7 +87,7 @@
         class="btn-primary btn-wipe-past"
         (click)="onWipePastEventsClick()"
         [disabled]="wipeRunning || wipeStats.beforePast === 0">
-        {{ wipeRunning ? 'Pulizia in corso…' : '🧹  Pulisci Passato (Solo dalla App!)' }}
+        {{ wipeRunning ? 'Pulizia in corso…' : '🧹  Pulisci Passato' }}
       </button>
       <p class="gcal-wipe-hint" *ngIf="wipeStats.beforePast === 0 && !wipeMessage">
         🎉 Nessun evento passato da pulire. Le liste sono già ordinate da oggi in poi.
@@ -597,9 +105,9 @@
     </p>
   </section>
 
-  <!-- ══════════════════════════════════════════════════════════════════════════
-       SEZIONE DEDUPLICAZIONE EVENTI (stesso titolo + data + tipo)
-       ══════════════════════════════════════════════════════════════════════════ -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <!-- 🧬  SEZIONE DEDUPLICAZIONE EVENTI LOCALI                            -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
   <section class="gcal-wipe-section gcal-dedup-section" aria-label="Deduplicazione eventi duplicati">
     <header class="gcal-wipe-head">
       <div class="gcal-wipe-icon" aria-hidden="true">
@@ -614,15 +122,12 @@
               <stop offset="100%" stop-color="#059669"/>
             </linearGradient>
           </defs>
-          <!-- 3 Cards pila (duplicati) -->
           <rect x="6" y="10" width="30" height="22" rx="4" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" transform="translate(5, 0)"/>
           <rect x="6" y="10" width="30" height="22" rx="4" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" transform="translate(2.5, 3)"/>
           <rect x="6" y="10" width="30" height="22" rx="4" fill="url(#dedupBlueGrad)" stroke="#1d4ed8" stroke-width="2"/>
-          <!-- Riga titolo evento -->
           <rect x="10" y="16" width="16" height="3" rx="1.5" fill="#fff" opacity="0.9"/>
           <rect x="10" y="22" width="22" height="3" rx="1.5" fill="#fff" opacity="0.6"/>
           <rect x="10" y="27" width="12" height="3" rx="1.5" fill="#fff" opacity="0.6"/>
-          <!-- Badge Check verde sull'angolo -->
           <circle cx="37" cy="35" r="7.5" fill="url(#dedupCheckGrad)" stroke="#065f46" stroke-width="1.8"/>
           <path d="M33.5 35.2 L36 37.8 L40.5 32.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
         </svg>
@@ -631,13 +136,11 @@
         <h3 class="gcal-wipe-title">Deduplica eventi</h3>
         <p class="gcal-wipe-subtitle">
           Risolve i duplicati: concerti o lezioni con <strong>stesso titolo, data e tipo</strong>.
-          Mantiene 1 solo evento per gruppo (quello già sincronizzato su Google o più recente).
-          Utile dopo errori di sincronizzazione o import ripetuti.
+          Mantiene 1 solo evento per gruppo (quello più recente).
         </p>
       </div>
     </header>
 
-    <!-- 🔵 BLOCCO A: DEDUPLICAZIONE LOCALE (solo App, bypass sync Google) -->
     <div class="dedup-block dedup-local-block">
       <h4 class="dedup-block-title">💾 Locale — Memoria Browser</h4>
       <div class="gcal-dedup-stats">
@@ -674,14 +177,13 @@
           class="btn-primary btn-dedup-events"
           (click)="onDedupEventsClick()"
           [disabled]="dedupRunning || dedupStats.duplicateEventsCount === 0">
-          {{ dedupRunning ? 'Deduplica App in corso…' : '🧬  Deduplica SOLO App locale' }}
+          {{ dedupRunning ? 'Deduplica in corso…' : '🧬  Deduplica eventi locali' }}
         </button>
         <p class="gcal-dedup-hint" *ngIf="dedupStats.duplicateEventsCount === 0 && !dedupMessage">
           🎉 Nessun duplicato locale. Il calendario in App è già pulito.
         </p>
         <p class="gcal-dedup-hint" *ngIf="dedupStats.duplicateEventsCount > 0 && !dedupMessage">
-          💾 Backup automatico <code>mm_backup_pre_dedup_*</code>. &nbsp;🔒&nbsp; Google Calendar
-          <strong>NON viene toccato</strong>.
+          💾 Backup automatico <code>mm_backup_pre_dedup_*</code>.
         </p>
       </div>
 
@@ -691,220 +193,14 @@
         {{ dedupMessage }}
       </p>
     </div>
-
-    <!-- ➖ Separatore visuale tra Locale e Remoto -->
-    <div class="dedup-block-separator" aria-hidden="true">
-      <span class="dedup-sep-dot"></span>
-      <span class="dedup-sep-text">ANCHE SU GOOGLE</span>
-      <span class="dedup-sep-dot"></span>
-    </div>
-
-    <!-- 🔴 BLOCCO B: DEDUPLICAZIONE GOOGLE REMOTA (cancella eventi su Google!) -->
-    <div class="dedup-block dedup-remote-block">
-      <h4 class="dedup-block-title dedup-block-title-red">🌐 Remoto — Tuo Google Calendar</h4>
-      <div class="gcal-dedup-stats gcal-dedup-stats-remote">
-        <div class="gcal-dedup-stat stat-total">
-          <span class="ds-num">{{ gDedupStats.totalEvents }}</span>
-          <span class="ds-label">📦 Eventi su Google</span>
-        </div>
-        <div class="gcal-dedup-stat stat-groups" [class.has-dup]="gDedupStats.groups > 0">
-          <span class="ds-num">{{ gDedupStats.groups }}</span>
-          <span class="ds-label">🔍 Gruppi duplicati</span>
-        </div>
-        <div class="gcal-dedup-stat stat-superf" [class.has-dup]="gDedupStats.superflui > 0">
-          <span class="ds-num">{{ gDedupStats.superflui }}</span>
-          <span class="ds-label">🗑️ Copie da ELIMINARE</span>
-        </div>
-      </div>
-
-      <ng-container *ngIf="gDedupStats.samples.length > 0 && !gDedupMessage">
-        <div class="gcal-dedup-samples">
-          <p class="gcal-dedup-samples-title">🔥 Gruppi duplicati trovati su Google:</p>
-          <ul class="gcal-dedup-samples-list">
-            <li class="gcal-dedup-sample" *ngFor="let g of gDedupStats.samples">
-              <span class="dup-count">×{{ g.count }}</span>
-              <span class="dup-date">{{ g.date }}</span>
-              <span class="dup-title">{{ g.title.length > 48 ? g.title.slice(0, 48) + '…' : g.title }}</span>
-            </li>
-          </ul>
-        </div>
-      </ng-container>
-
-      <div class="gcal-dedup-actions">
-        <button
-          type="button"
-          class="btn-primary btn-dedup-google"
-          (click)="onDedupGoogleCalendarClick()"
-          [disabled]="gDedupLoading || gDedupRunning || state !== 'connected' || gDedupStats.superflui === 0">
-          <span *ngIf="gDedupLoading">🔍 Analisi Google in corso…</span>
-          <span *ngIf="gDedupRunning">🗑️ Cancellazione copie su Google…</span>
-          <span *ngIf="!gDedupLoading && !gDedupRunning">
-            🔥 Elimina duplicati DA GOOGLE CALENDAR (rimuove {{ gDedupStats.superflui }} copie)
-          </span>
-        </button>
-        <p class="gcal-dedup-hint gcal-dedup-hint-red"
-           *ngIf="gDedupStats.superflui === 0 && !gDedupMessage && state === 'connected'">
-          ✅ Ottimo! Nessun duplicato sul tuo Google Calendar.
-        </p>
-        <p class="gcal-dedup-hint gcal-dedup-hint-red"
-           *ngIf="state !== 'connected' && !gDedupMessage">
-          ⚠️ Prima connetti Google Calendar (pulsante in alto) per analizzare duplicati sul remoto.
-        </p>
-        <p class="gcal-dedup-hint gcal-dedup-hint-red" *ngIf="gDedupStats.superflui > 0 && !gDedupMessage">
-          🚨 <strong>AZIONE REALE SU GOOGLE!</strong> Elimina le N-1 copie su Google Calendar.
-          &nbsp;💾&nbsp; Backup automatico <code>mm_backup_pre_gcal_dedup_*</code>
-          con tutti gli googleEventId cancellati. &nbsp;🎯&nbsp; Mantengo l'evento
-          <strong>più recente</strong> (ultimo aggiornamento).
-        </p>
-      </div>
-
-      <p class="gcal-message gcal-message--multiline"
-         *ngIf="gDedupMessage"
-         [class.is-error]="gDedupMessageIsError">
-        {{ gDedupMessage }}
-      </p>
-    </div>
   </section>
 
-  <!-- ════════════════════════════════════════════════════════════════════════
-       SEZIONE RESET COMPLETO LOCALE (per NUOVO CALENDARIO GOOGLE)
-       Claudio ha creato un nuovo calendario pulito con 8-9 date →
-       svuota eventi e pagamenti in APP, parte da zero con import pulito.
-       ════════════════════════════════════════════════════════════════════════ -->
-  <section class="gcal-reset-section" aria-label="Reset completo locale per nuovo calendario">
-    <header class="gcal-reset-head">
-      <div class="gcal-reset-icon" aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="38" height="38" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Reset completo">
-          <defs>
-            <linearGradient id="resetOrangeGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#fb923c"/>
-              <stop offset="55%" stop-color="#f97316"/>
-              <stop offset="100%" stop-color="#ea580c"/>
-            </linearGradient>
-            <linearGradient id="resetAlertGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#facc15"/>
-              <stop offset="100%" stop-color="#ca8a04"/>
-            </linearGradient>
-          </defs>
-          <!-- Calendario grande (base) -->
-          <rect x="6" y="10" width="36" height="30" rx="5" fill="#fff7ed" stroke="#fb923c" stroke-width="2"/>
-          <rect x="6" y="10" width="36" height="8" rx="5" fill="url(#resetOrangeGrad)"/>
-          <!-- 2 graffette in alto -->
-          <rect x="13" y="6" width="3" height="8" rx="1.5" fill="#9a3412"/>
-          <rect x="32" y="6" width="3" height="8" rx="1.5" fill="#9a3412"/>
-          <!-- Linee tabella calendario base -->
-          <rect x="10" y="22" width="28" height="2" rx="1" fill="#fed7aa" opacity="0.9"/>
-          <rect x="10" y="28" width="28" height="2" rx="1" fill="#fed7aa" opacity="0.7"/>
-          <rect x="10" y="34" width="28" height="2" rx="1" fill="#fed7aa" opacity="0.5"/>
-          <!-- Simbolo DIVIETO / TRASH (rosso arancio) per indicare reset -->
-          <g transform="translate(24 28)">
-            <circle r="12" fill="#fff7ed" stroke="#ea580c" stroke-width="2.4"/>
-            <path d="M -8 8 L 8 -8 M -8 -8 L 8 8" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>
-            <!-- Trash can piccolo dentro -->
-            <path d="M-5 -3 L5 -3 L4 6 L-4 6 Z" fill="#dc2626" opacity="0.9"/>
-            <rect x="-6" y="-5" width="12" height="2.2" rx="1" fill="#dc2626"/>
-          </g>
-          <!-- Triangolo ALLERT giallo (angolo in alto a sx calendario) -->
-          <g transform="translate(11 16)">
-            <path d="M0 0 L8 14 L-8 14 Z" fill="url(#resetAlertGrad)" stroke="#b45309" stroke-width="1.6"/>
-            <rect x="-1.3" y="5" width="2.6" height="5" rx="1.3" fill="#78350f"/>
-            <circle cx="0" cy="4" r="1.4" fill="#78350f"/>
-          </g>
-        </svg>
-      </div>
-      <div class="gcal-reset-head-copy">
-        <h3 class="gcal-reset-title">🔁 Reset Sincro Google (Metadati SICURO)</h3>
-        <p class="gcal-reset-subtitle">
-          Ideale quando passi a un <strong>nuovo calendario Google</strong> o quando
-          la sincronizzazione si impiglia. <strong>NON CANCELLA MAI nessun evento o pagamento!</strong>
-          Pulisce <strong>solo i LINK</strong> e i metadati di sincronizzazione: puoi
-          ricominciare la sync pulita <strong>senza perdere nemmeno un dato.</strong>
-        </p>
-      </div>
-    </header>
-
-    <!-- Stats 3 colonne VERDI (tutto intatto!) -->
-    <div class="gcal-reset-stats">
-      <div class="gcal-reset-stat stat-events">
-        <span class="rs-num">{{ resetStats.eventsBefore }}</span>
-        <span class="rs-label">📦 Eventi locali — <strong>INTATTI</strong></span>
-      </div>
-      <div class="gcal-reset-stat stat-pay">
-        <span class="rs-num">{{ resetStats.paymentsBefore }}</span>
-        <span class="rs-label">💶 Pagamenti — <strong>INTATTI</strong></span>
-      </div>
-      <div class="gcal-reset-stat stat-zero">
-        <span class="rs-num">🧹</span>
-        <span class="rs-label">✅ Solo metadati sync — PULITI</span>
-      </div>
-    </div>
-
-    <!-- Griglia COSA CANCELLA (vuota! INTATTO) / COSA CONSERVA -->
-    <div class="gcal-reset-grid">
-      <div class="gcal-reset-card gcal-reset-card-good">
-        <h5>🛡️ TUTTO INTATTO — non toccato MAI:</h5>
-        <ul>
-          <li>✅ 📅 Tutti i <strong>163 eventi</strong> in <code>mm_events</code></li>
-          <li>✅ 💰 Tutti i <strong>pagamenti ricevuti</strong> in <code>mm_service_payments</code></li>
-          <li>✅ Stati popup pagamenti, overdue, richieste booking</li>
-          <li>✅ Contratti, Rubrica, Notifiche, Archivio, Crediti Band</li>
-          <li>✅ Profilo musicista nome / ruoli / studio</li>
-          <li>✅ Sessione Google OAuth + Client ID + email connessa</li>
-        </ul>
-      </div>
-      <div class="gcal-reset-card gcal-reset-card-bad">
-        <h5>🧹 COSA VIENE PULITO — solo link e sync:</h5>
-        <ul>
-          <li>• Campo <code>googleEventId</code> (solo LINK a Google!) da ogni evento</li>
-          <li>• Link Registry (mappa 1:1 locale ↔ Google)</li>
-          <li>• Tombstones + Outgoing sync log</li>
-          <li>• Report ultimo sync + data inizio sync (lastSyncAt / syncStartDate)</li>
-          <li>• Marker per evitare import doppioni</li>
-        </ul>
-        <p class="gcal-reset-card-hint">
-          <em>👉 Dopo il reset potrai associare ogni evento al NUOVO calendario,
-          senza vecchi link che creano doppioni o date che ritornano.</em>
-        </p>
-      </div>
-    </div>
-
-    <div class="gcal-reset-actions">
-      <button
-        type="button"
-        class="btn-primary btn-reset-calendar"
-        (click)="onResetForNewCalendarClick()"
-        [disabled]="resetRunning">
-        <span *ngIf="!resetRunning">
-          🔁 Reset metadati sync — 0 eventi toccati
-        </span>
-        <span *ngIf="resetRunning">
-          ⏳ Backup in corso + Reset metadati… attendere
-        </span>
-      </button>
-      <p class="gcal-reset-hint">
-        🔒 <strong>Google Calendar (VECCHIO E NUOVO): NON VIENE MAI TOCATO.</strong>&nbsp;
-        💾 Viene creato un <strong>BACKUP TOTALE</strong> in
-        <code>localStorage</code> chiave <code>mm_backup_FULL_RESET_*</code>
-        (ripristinabile in 1 clic da Console DevTools). Se quota piena → prosegue comunque.
-        &nbsp;⚠️&nbsp; Sono necessarie <strong>3 conferme</strong> per procedere.
-      </p>
-    </div>
-
-    <p class="gcal-message gcal-message--multiline"
-       *ngIf="resetMessage"
-       [class.is-error]="resetMessageIsError">
-      {{ resetMessage }}
-    </p>
-  </section>
-
-  <!-- ══════════════════════════════════════════════════════════════════════ -->
-  <!--  💥  SEZIONE WIPE EVENTI VERA — RICOMINCIA DA ZERO (CAUTELLA MOLTO!) -->
-  <!-- ══════════════════════════════════════════════════════════════════════ -->
-  <section class="gcal-panel gcal-panel--danger"
-           *ngIf="wipeSafetyKeepFuture || true">
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <!-- 💥  SEZIONE WIPE EVENTI — RICOMINCIA DA ZERO (CAUTELA MASSIMA)      -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <section class="gcal-panel gcal-panel--danger">
     <header class="gcal-panel-header">
       <div class="gcal-panel-icon gcal-panel-icon--danger">
-        <!-- Icona TRASH / BOMBA ROSSA -->
         <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">
           <defs>
             <linearGradient id="wipeDangerGrad" x1="0" y1="0" x2="0" y2="1">
@@ -912,32 +208,27 @@
               <stop offset="100%" stop-color="#b91c1c"/>
             </linearGradient>
           </defs>
-          <!-- Contenitore base -->
           <rect x="6" y="6" width="36" height="36" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="3"/>
           <rect x="6" y="6" width="36" height="10" rx="8" fill="url(#wipeDangerGrad)" opacity="0.95"/>
-          <!-- Simbolo DIVIETO -->
           <circle cx="24" cy="27" r="11.5" fill="#fef2f2" stroke="#b91c1c" stroke-width="3"/>
           <path d="M 15 36 L 33 18 M 15 18 L 33 36" stroke="#dc2626" stroke-width="4" stroke-linecap="round"/>
-          <!-- Cestino in basso -->
           <g transform="translate(24 27)">
             <rect x="-7" y="-3" width="14" height="2.4" rx="1.2" fill="#b91c1c"/>
             <path d="M -5.5 -0.6 L -4.5 8 L 4.5 8 L 5.5 -0.6 Z" fill="#b91c1c" opacity="0.92"/>
           </g>
-          <!-- Punto ALLERT -->
           <circle cx="40" cy="10" r="5" fill="#fca5a5"/>
           <text x="40" y="13.2" text-anchor="middle" font-size="10" font-weight="900" fill="#7f1d1d">!</text>
         </svg>
       </div>
       <div class="gcal-reset-head-copy">
-        <h3 class="gcal-reset-title" style="color:#b91c1c">
+        <h3 class="gcal-reset-title gcal-reset-title--danger">
           💥 Svuota EVENTI LOCALI — Ricomincia da ZERO
         </h3>
-        <p class="gcal-reset-subtitle" style="color:#7f1d1d">
+        <p class="gcal-reset-subtitle gcal-reset-subtitle--danger">
           <strong>⚠️ QUI CANCELLIAMO VERAMENTE i tuoi eventi!</strong>
-          Usalo quando vuoi <strong>buttare via TUTTI gli eventi del vecchio calendario</strong>
-          e ricominciare completamente pulito con il nuovo calendario test.
-          Prima di qualsiasi cosa, ti scarichiamo un <strong>FILE JSON BACKUP completo</strong>
-          nella cartella Download (SALVALO! È la tua rete di sicurezza).
+          Usalo quando vuoi <strong>buttare via TUTTI gli eventi</strong> e ricominciare
+          completamente pulito. Prima di qualsiasi cosa, ti scarichiamo un
+          <strong>FILE JSON BACKUP completo</strong> nella cartella Download (SALVALO! È la tua rete di sicurezza).
         </p>
       </div>
     </header>
@@ -948,18 +239,17 @@
         <span class="rs-num">{{ wipeEventsVeroStats.eventsBefore }}</span>
         <span class="rs-label">📅 Eventi locali TROVATI</span>
       </div>
-      <div class="gcal-reset-stat" style="border-color:#fee2e2;background:#fef2f2;">
-        <span class="rs-num" style="color:#dc2626;">{{ wipeEventsVeroStats.eventsDeleted }}</span>
-        <span class="rs-label" style="color:#b91c1c;">🗑️ Eventi CHE VERRANNO CANCELLATI</span>
+      <div class="gcal-reset-stat gcal-reset-stat--danger">
+        <span class="rs-num">{{ wipeEventsVeroStats.eventsDeleted }}</span>
+        <span class="rs-label">🗑️ Eventi CHE VERRANNO CANCELLATI</span>
       </div>
-      <div class="gcal-reset-stat stat-zero"
-           [ngClass]="{'stat-events': wipeSafetyKeepFuture}"
-           style="border-color:#dcfce7;background:#f0fdf4;">
-        <span class="rs-num" style="color:#15803d;">{{ wipeEventsVeroStats.eventsKeptFuture }}</span>
-        <span class="rs-label" style="color:#166534;">🟩 Eventi CHE VERRANNO MANTENUTI (>= OGGI)</span>
+      <div class="gcal-reset-stat stat-zero gcal-reset-stat--safe"
+           [ngClass]="{'stat-events': wipeSafetyKeepFuture}">
+        <span class="rs-num">{{ wipeEventsVeroStats.eventsKeptFuture }}</span>
+        <span class="rs-label">🟩 Eventi CHE VERRANNO MANTENUTI (>= OGGI)</span>
       </div>
     </div>
-    <div class="gcal-reset-stats" style="margin-top:12px;">
+    <div class="gcal-reset-stats gcal-reset-stats--spaced">
       <div class="gcal-reset-stat stat-pay">
         <span class="rs-num">{{ wipeEventsVeroStats.paymentsBefore }}</span>
         <span class="rs-label">💶 Pagamenti trovati</span>
@@ -977,91 +267,82 @@
     </div>
 
     <!-- 3 CHECKBOX SAFETY -->
-    <div class="wipe-safety-form" style="margin-top:22px;padding:18px 20px;border:2px dashed #fca5a5;border-radius:14px;background:#fff1f2;">
-      <h5 style="margin:0 0 14px;color:#991b1b;font-size:16px;">
+    <div class="wipe-safety-form">
+      <h5 class="wipe-safety-form-title">
         🛟 LIVELLO 1: Attiva questi toggle prima di continuare
       </h5>
 
       <label class="wipe-safety-check wipe-safety-check--main"
-             [class.is-checked]="wipeSafetyConfirm"
-             style="display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:12px;cursor:pointer;user-select:none;margin-bottom:14px;transition:all .15s;background:#fff;border:2px solid #fecaca;">
+             [class.is-checked]="wipeSafetyConfirm">
         <input type="checkbox"
                [checked]="wipeSafetyConfirm"
-               (change)="wipeSafetyConfirm = !wipeSafetyConfirm; _refreshWipeEventsStats();"
-               style="margin-top:4px;transform:scale(1.35);accent-color:#dc2626;">
-        <div>
-          <div style="color:#991b1b;font-weight:800;font-size:15.5px;line-height:1.35;">
+               (change)="wipeSafetyConfirm = !wipeSafetyConfirm; _refreshWipeEventsStats();">
+        <span class="wipe-safety-body">
+          <span class="ws-title">
             ☠️ SÌ, sono consapevole e voglio davvero cancellare TUTTI gli eventi
             <span *ngIf="!wipeSafetyKeepFuture"> PASSATI E FUTURI</span>
             <span *ngIf="wipeSafetyKeepFuture"> elencati sopra come "CHE VERRANNO CANCELLATI"</span>
             dal database locale dell'app.
-          </div>
-          <div style="color:#7f1d1d;font-size:13.5px;margin-top:6px;line-height:1.5;">
+          </span>
+          <span class="ws-desc">
             So che, salvo il file JSON di backup che mi scaricherà l'app,
             non c'è modo di recuperarli. &nbsp; <em>(ATTIVA per sbloccare il pulsante)</em>
-          </div>
-        </div>
+          </span>
+        </span>
       </label>
 
-      <div class="wipe-safety-toggles"
-           style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div class="wipe-safety-toggles">
         <label class="wipe-safety-check wipe-safety-check--good"
-               [class.is-checked]="wipeSafetyKeepFuture"
-               style="display:flex;align-items:flex-start;gap:10px;padding:14px;border-radius:12px;cursor:pointer;user-select:none;background:#fff;border:2px solid #86efac;">
+               [class.is-checked]="wipeSafetyKeepFuture">
           <input type="checkbox"
                  [checked]="wipeSafetyKeepFuture"
-                 (change)="wipeSafetyKeepFuture = !wipeSafetyKeepFuture; _refreshWipeEventsStats();"
-                 style="margin-top:3px;transform:scale(1.2);accent-color:#16a34a;">
-          <div>
-            <div style="color:#166534;font-weight:800;font-size:14.5px;line-height:1.3;">
+                 (change)="wipeSafetyKeepFuture = !wipeSafetyKeepFuture; _refreshWipeEventsStats();">
+          <span class="wipe-safety-body">
+            <span class="ws-title">
               ✅ <u>Consigliato ON:</u> Mantieni eventi da OGGI in poi
-            </div>
-            <div style="color:#15803d;font-size:13px;margin-top:4px;line-height:1.45;">
+            </span>
+            <span class="ws-desc">
               Eventi già programmati per domani e oltre RIMANGONO;
               solo quelli PASSATI vengono eliminati.
               <em>Spegni solo se vuoi svuotare TUTTO.</em>
-            </div>
-          </div>
+            </span>
+          </span>
         </label>
 
         <label class="wipe-safety-check wipe-safety-check--good"
-               [class.is-checked]="wipeSafetyKeepPayments"
-               style="display:flex;align-items:flex-start;gap:10px;padding:14px;border-radius:12px;cursor:pointer;user-select:none;background:#fff;border:2px solid #86efac;">
+               [class.is-checked]="wipeSafetyKeepPayments">
           <input type="checkbox"
                  [checked]="wipeSafetyKeepPayments"
-                 (change)="wipeSafetyKeepPayments = !wipeSafetyKeepPayments; _refreshWipeEventsStats();"
-                 style="margin-top:3px;transform:scale(1.2);accent-color:#16a34a;">
-          <div>
-            <div style="color:#166534;font-weight:800;font-size:14.5px;line-height:1.3;">
+                 (change)="wipeSafetyKeepPayments = !wipeSafetyKeepPayments; _refreshWipeEventsStats();">
+          <span class="wipe-safety-body">
+            <span class="ws-title">
               ✅ <u>Consigliato ON:</u> Mantieni storico PAGAMENTI
-            </div>
-            <div style="color:#15803d;font-size:13px;margin-top:4px;line-height:1.45;">
+            </span>
+            <span class="ws-desc">
               I pagamenti che hai ricevuto (€ incassato, date e note) RIMANGONO TUTTI.
               <em>Spegni SOLO se vuoi azzerare anche il salvadanaio!</em>
-            </div>
-          </div>
+            </span>
+          </span>
         </label>
       </div>
 
-      <div style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+      <div class="wipe-safety-actions">
         <button type="button"
-                class="btn-primary"
-                style="background:linear-gradient(135deg,#374151,#475569);border:2px solid #374151;"
+                class="btn-primary btn-backup-now"
                 (click)="onEsportaBackupOraClick()">
           🛟 Backup completo JSON ORA (senza cancellare niente)
         </button>
-        <small style="color:#64748b;max-width:460px;line-height:1.5;">
+        <small class="wipe-backup-note">
           Clicca qui per esercitarti e vedere come viene scaricato il file JSON
           (in /Download). Così ti abitui prima di cancellare!
         </small>
       </div>
     </div>
 
-    <div class="gcal-reset-actions" style="margin-top:24px;">
+    <div class="gcal-reset-actions gcal-reset-actions--spaced">
       <button
         type="button"
-        class="btn-primary"
-        style="background:linear-gradient(135deg,#dc2626 0%,#b91c1c 100%);border:2px solid #b91c1c;color:#fff;"
+        class="btn-primary btn-wipe-all"
         (click)="onWipeLocalEventsClick()"
         [disabled]="wipeEventsVeroRunning || !wipeSafetyConfirm">
         <span *ngIf="!wipeEventsVeroRunning">
@@ -1072,7 +353,7 @@
         </span>
       </button>
 
-      <p class="gcal-reset-hint" style="color:#b91c1c;margin-top:14px;">
+      <p class="gcal-reset-hint gcal-reset-hint--danger">
         ⚠️ <strong>Pulsante ATTIVO solo se hai spuntato la checkbox principale.</strong>
         &nbsp;Dopo il click, uscirai con 3 finestre di conferma + ti verrà scaricato
         subito il backup JSON. &nbsp;

@@ -13,23 +13,20 @@
     </p>
   </div>
   <div class="header-actions header-actions-inline">
-    <button
-      type="button"
-      class="quick-sync-btn"
-      (click)="quickSyncGcal()"
-      [disabled]="gcalState !== 'connected'"
-      title="{{ gcalState === 'connected' ? 'Sincronizza da Google Calendar' : 'Vai nel Profilo per connettere Google Calendar' }}">
-      <span class="qs-icon">↻</span>
-      <span>Sync Google ↓</span>
+    <button type="button" class="btn-primary ag-add-service" (click)="openAddService()">
+      <i class="ti ti-plus"></i>
+      <span>Aggiungi Servizio</span>
+    </button>
+    <button type="button" class="btn-outline ag-share-calendar" (click)="shareCalendar()">
+      <i class="ti ti-share"></i>
+      <span>Condividi</span>
     </button>
     <a routerLink="/" class="btn-outline">← Profilo</a>
   </div>
 </div>
 
-<!-- Messaggio risultato quick sync GCal -->
-<div *ngIf="gcalQuickMsg" class="form-success gcal-quick-msg">
-  {{ gcalQuickMsg }}
-</div>
+<!-- Messaggio di feedback copia link calendario -->
+<div class="form-success ag-share-msg" *ngIf="shareCalendarMsg">{{ shareCalendarMsg }}</div>
 
 <!-- Legend (solo i ruoli attivi) -->
 <div class="legend-bar">
@@ -48,70 +45,160 @@
   <span class="legend-hint" *ngIf="isTeacherProfile || isMusicianProfile || isDjProfile">I colori si personalizzano nel profilo</span>
 </div>
 
-<!-- Add event form -->
-<section class="add-section">
-  <h2>Aggiungi evento</h2>
-  <form [formGroup]="form" (ngSubmit)="add()">
-    <div class="form-row">
-      <label>Titolo
-        <input type="text" formControlName="title" placeholder="es. Lezione con Mario">
-      </label>
-      <label>Data
-        <input type="date" formControlName="date">
-      </label>
-      <label>Ora inizio
-        <input type="time" formControlName="timeStart">
-      </label>
-      <ng-container *ngIf="availableTypes.length > 1">
-        <label>Tipo
-          <select formControlName="type">
-            <option *ngIf="isTeacherProfile" value="lesson">Lezione</option>
-            <option *ngIf="isMusicianProfile" value="concert">Concerto</option>
-            <option *ngIf="isDjProfile" value="dj_set">DJ Set</option>
-          </select>
-        </label>
-      </ng-container>
-      <ng-container *ngIf="availableTypes.length === 1">
-        <label>Tipo
-          <input type="text" readonly
-                 [value]="availableTypes[0] === 'lesson' ? 'Lezione' : availableTypes[0] === 'concert' ? 'Concerto' : 'DJ Set'">
-        </label>
-      </ng-container>
-    </div>
-    <p class="form-error" *ngIf="formError">{{ formError }}</p>
-    <div class="form-actions">
-      <button type="submit" class="btn-primary">+ Aggiungi</button>
-    </div>
-  </form>
-</section>
-
-<!-- Events list -->
-<section class="events-section">
-  <h2>
-    Eventi
-    <span class="events-count" *ngIf="events.length > 0">{{ events.length }}</span>
-  </h2>
-
-  <div class="empty-state" *ngIf="events.length === 0">
-    <span class="empty-icon">📅</span>
-    <p>Nessun evento aggiunto</p>
+<!-- Barra strumenti: selettore vista + navigazione periodo -->
+<section class="agenda-toolbar">
+  <div class="ag-view-switch">
+    <button type="button" [class.active]="viewMode === 'day'" (click)="setViewMode('day')">
+      <i class="ti ti-calendar-event"></i> Giorno
+    </button>
+    <button type="button" [class.active]="viewMode === 'week'" (click)="setViewMode('week')">
+      <i class="ti ti-calendar-week"></i> Settimana
+    </button>
+    <button type="button" [class.active]="viewMode === 'month'" (click)="setViewMode('month')">
+      <i class="ti ti-calendar-month"></i> Mese
+    </button>
+    <button type="button" [class.active]="viewMode === 'year'" (click)="setViewMode('year')">
+      <i class="ti ti-calendar"></i> Anno
+    </button>
+    <button type="button" [class.active]="viewMode === 'list'" (click)="setViewMode('list')">
+      <i class="ti ti-list"></i> Elenco
+    </button>
   </div>
 
+  <div class="ag-nav" *ngIf="viewMode !== 'list'">
+    <button type="button" class="ag-nav-btn" (click)="prevPeriod()" aria-label="Periodo precedente">
+      <i class="ti ti-chevron-left"></i>
+    </button>
+    <span class="ag-period">{{ periodLabel }}</span>
+    <button type="button" class="ag-nav-btn" (click)="nextPeriod()" aria-label="Periodo successivo">
+      <i class="ti ti-chevron-right"></i>
+    </button>
+    <button type="button" class="ag-today" (click)="goToday()">Oggi</button>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ VISTA GIORNALIERA -->
+<section class="agenda-view" *ngIf="viewMode === 'day'">
+  <div class="empty-state" *ngIf="dayEvents.length === 0">
+    <span class="empty-icon">📅</span>
+    <p>Nessun evento in questa giornata</p>
+  </div>
   <div class="events-list">
-    <div class="event-card clickable" *ngFor="let e of events" (click)="openEventDetail(e.id)">
+    <div class="event-card clickable" *ngFor="let e of dayEvents" (click)="openEventDetail(e.id)">
       <div class="event-accent" [ngStyle]="{ background: eventColor(e.type) }"></div>
       <div class="event-body">
         <div class="event-main">
           <div class="event-title">{{ e.title }}</div>
-          <div class="event-counterpart" *ngIf="e.counterpart">{{ e.counterpart }}</div>
+          <div class="event-counterpart" *ngIf="eventCounterpart(e)">{{ eventCounterpart(e) }}</div>
         </div>
         <div class="event-meta">
-          <span class="event-date">{{ e.date }}</span>
           <span class="event-date" *ngIf="e.timeStart">{{ e.timeStart }}</span>
-          <span class="event-badge"
-            [ngStyle]="{ background: eventColor(e.type) }">
-            {{ eventTypeLabel(e.type) }}
+          <span class="event-badge" [ngStyle]="{ background: eventColor(e.type) }">{{ eventTypeLabel(e.type) }}</span>
+          <span class="pay-badge sm" [ngClass]="paymentStatusClass(e.paymentStatus)">{{ paymentStatusLabel(e.paymentStatus) }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ VISTA SETTIMANALE -->
+<section class="agenda-view" *ngIf="viewMode === 'week'">
+  <div class="ag-week-grid">
+    <div class="ag-week-col" *ngFor="let c of weekCells; index as i" [class.is-today]="c.isToday">
+      <button type="button" class="ag-week-head" (click)="focusDay(c.date)">
+        <span class="ag-week-dow">{{ dayHeaders[i] }}</span>
+        <span class="ag-week-num">{{ c.day }}</span>
+      </button>
+      <div class="ag-week-events">
+        <div class="ag-mini" *ngFor="let e of c.events" (click)="openEventDetail(e.id)" [style.borderLeftColor]="eventColor(e.type)">
+          <span class="ag-mini-time" *ngIf="e.timeStart">{{ e.timeStart }}</span>
+          <span class="ag-mini-title">{{ e.title }}</span>
+          <span class="ag-mini-loc" *ngIf="eventLocation(e)">{{ eventLocation(e) }}</span>
+        </div>
+        <div class="ag-week-empty" *ngIf="c.events.length === 0">—</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ VISTA MENSILE -->
+<section class="agenda-view" *ngIf="viewMode === 'month'">
+  <div class="ag-month-dow">
+    <span *ngFor="let d of dayHeaders">{{ d }}</span>
+  </div>
+  <div class="ag-month-grid">
+    <ng-container *ngFor="let row of monthCells">
+      <div class="ag-month-cell"
+           *ngFor="let cell of row"
+           [class.other-month]="!cell.inMonth"
+           [class.is-today]="cell.isToday"
+           (click)="focusDay(cell.date)">
+        <div class="ag-month-daynum">{{ cell.day }}</div>
+        <div class="ag-month-events">
+          <span class="ag-month-chip"
+                *ngFor="let e of cell.events.slice(0, 3)"
+                [style.background]="eventColor(e.type)"
+                [title]="e.title + (eventLocation(e) ? ' • ' + eventLocation(e) : '')">
+            <span class="ag-chip-main">
+              <span class="ag-chip-time" *ngIf="e.timeStart">{{ e.timeStart }}</span>
+              <span class="ag-chip-title">{{ e.title }}</span>
+            </span>
+            <span class="ag-chip-loc" *ngIf="eventLocation(e)">{{ eventLocation(e) }}</span>
           </span>
+          <span class="ag-month-more" *ngIf="cell.events.length > 3">+{{ cell.events.length - 3 }} altri</span>
+        </div>
+      </div>
+    </ng-container>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ VISTA ANNUALE -->
+<section class="agenda-view" *ngIf="viewMode === 'year'">
+  <div class="ag-year-grid">
+    <div class="ag-year-card" *ngFor="let m of yearMonths">
+      <button type="button" class="ag-year-head" (click)="focusMonth(m.monthIndex)">
+        <span class="ag-year-name">{{ m.label }}</span>
+        <span class="ag-year-count" *ngIf="m.count > 0">{{ m.count }}</span>
+      </button>
+      <div class="ag-year-events">
+        <div class="ag-year-row" *ngFor="let e of m.events.slice(0, 4)" (click)="openEventDetail(e.id)">
+          <span class="ag-year-dot" [style.background]="eventColor(e.type)"></span>
+          <span class="ag-year-date">{{ formatShortDate(e.date) }}</span>
+          <span class="ag-year-title">{{ e.title }}</span>
+        </div>
+        <div class="ag-year-more" *ngIf="m.count > 4">+{{ m.count - 4 }} altri</div>
+        <div class="ag-year-empty" *ngIf="m.count === 0">—</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ VISTA ELENCO -->
+<section class="agenda-view" *ngIf="viewMode === 'list'">
+  <div class="empty-state" *ngIf="visibleCount === 0">
+    <span class="empty-icon">📅</span>
+    <p>Nessun evento aggiunto</p>
+  </div>
+
+  <div class="ag-list-group" *ngFor="let g of listGroups">
+    <div class="ag-list-month">
+      {{ g.label }}
+      <span class="events-count">{{ g.events.length }}</span>
+    </div>
+    <div class="events-list">
+      <div class="event-card clickable" *ngFor="let e of g.events" (click)="openEventDetail(e.id)">
+        <div class="event-accent" [ngStyle]="{ background: eventColor(e.type) }"></div>
+        <div class="event-body">
+          <div class="event-main">
+            <div class="event-title">{{ e.title }}</div>
+            <div class="event-counterpart" *ngIf="eventCounterpart(e)">{{ eventCounterpart(e) }}</div>
+          </div>
+          <div class="event-meta">
+            <span class="event-date">{{ formatShortDate(e.date) }}</span>
+            <span class="event-date" *ngIf="e.timeStart">{{ e.timeStart }}</span>
+            <span class="event-badge" [ngStyle]="{ background: eventColor(e.type) }">{{ eventTypeLabel(e.type) }}</span>
+            <span class="pay-badge sm" [ngClass]="paymentStatusClass(e.paymentStatus)">{{ paymentStatusLabel(e.paymentStatus) }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -119,71 +206,102 @@
 </section>
 
 <!-- ══════════════════════════════════════════ MODALE DETTAGLIO EVENTO -->
-<div class="detail-backdrop" *ngIf="showEventDetail" (click)="closeEventDetail()">
+<div class="detail-backdrop" *ngIf="showEventDetail" (mousedown)="onBackdropMouseDown($event)" (click)="onEventDetailBackdropClick()">
   <div class="detail-modal" (click)="$event.stopPropagation()" *ngIf="selectedEventFull">
-    <div class="detail-header">
-      <div>
-        <div class="detail-kicker">
-          {{ detailTypeLabel(selectedEventFull.type) }} · {{ detailStatusLabel(selectedEventFull.status) }}
-        </div>
-        <h2 class="detail-title">{{ selectedEventFull.title }}</h2>
-        <div class="detail-sub">
-          📅 {{ detailFormatDate(selectedEventFull.date) }}
-          <span *ngIf="selectedEventFull.timeStart"> · ⏰ {{ selectedEventFull.timeStart }}</span>
-          <span *ngIf="selectedEventFull.timeEnd"> - {{ selectedEventFull.timeEnd }}</span>
-        </div>
+
+    <!-- HEADER -->
+    <div class="dm-header">
+      <div class="dm-kicker">
+        <span class="com-type-inline" [ngClass]="selectedEventFull.type">{{ detailTypeLabel(selectedEventFull.type) }}</span>
+        <span class="com-type-inline" [ngClass]="selectedEventFull.status">{{ detailStatusLabel(selectedEventFull.status) }}</span>
+        <span class="com-type-inline" [ngClass]="paymentStatusClass(selectedEventFull.paymentStatus)">
+          {{ paymentStatusLabel(selectedEventFull.paymentStatus) }}
+        </span>
       </div>
-      <button type="button" class="detail-close" (click)="closeEventDetail()">✕</button>
+      <div class="dm-title-row">
+        <h2 class="dm-title">{{ selectedEventFull.title }}</h2>
+        <button type="button" class="dm-close-btn" (click)="closeEventDetail()">✕</button>
+      </div>
+      <div class="dm-date-row">
+        <span><i class="ti ti-calendar-event"></i> {{ detailFormatDate(selectedEventFull.date) }}</span>
+        <span *ngIf="selectedEventFull.timeStart">
+          <i class="ti ti-clock"></i> {{ selectedEventFull.timeStart }}<span *ngIf="selectedEventFull.timeEnd"> - {{ selectedEventFull.timeEnd }}</span>
+        </span>
+      </div>
     </div>
 
     <!-- ===== MODALITÀ VISUALIZZAZIONE ===== -->
-    <div class="detail-body" *ngIf="!editMode">
+    <div class="dm-body" *ngIf="!editMode">
       <div class="detail-grid">
         <div class="detail-row" *ngIf="selectedEventFull.venue || selectedEventFull.address">
-          <span class="dr-label">📍 Location</span>
+          <span class="dr-label">Location</span>
           <span class="dr-value">
             {{ selectedEventFull.venue || '' }}
             <span *ngIf="selectedEventFull.venue && selectedEventFull.address"> · </span>
             {{ selectedEventFull.address || '' }}
           </span>
         </div>
+
         <div class="detail-row" *ngIf="selectedEventFull.grossFee > 0 || selectedEventFull.netFee > 0">
-          <span class="dr-label">💰 Compensi</span>
+          <span class="dr-label">Compenso</span>
           <span class="dr-value">
             <span *ngIf="selectedEventFull.grossFee > 0">{{ selectedEventFull.grossFee | currency:'EUR':'symbol':'1.0-0' }} lordo</span>
             <span *ngIf="selectedEventFull.grossFee > 0 && selectedEventFull.netFee > 0"> · </span>
-            <span *ngIf="selectedEventFull.netFee > 0">{{ selectedEventFull.netFee | currency:'EUR':'symbol':'1.0-0' }} netto</span>
-            <span *ngIf="selectedEventFull.compensoType" class="comptype-inline" [ngClass]="selectedEventFull.compensoType">
-              · {{ detailCompensoLabel(selectedEventFull.compensoType) }}
+            <span *ngIf="selectedEventFull.netFee > 0" class="fee-amount">{{ selectedEventFull.netFee | currency:'EUR':'symbol':'1.0-0' }} netto</span>
+            <span *ngIf="selectedEventFull.compensoType" class="com-type-inline" [ngClass]="selectedEventFull.compensoType">
+              {{ detailCompensoLabel(selectedEventFull.compensoType) }}
             </span>
           </span>
         </div>
-        <div class="detail-row" *ngIf="selectedEventFull.band && selectedEventFull.band.length > 0">
-          <span class="dr-label">🎸 Formazione ({{ selectedEventFull.band.length }})</span>
+
+        <!-- Stato incasso compenso -->
+        <div class="detail-row">
+          <span class="dr-label">Incasso</span>
           <span class="dr-value">
-            <span class="band-chip" *ngFor="let m of selectedEventFull.band">
-              {{ m.name }}<span *ngIf="m.instrument"> · {{ m.instrument }}</span>
+            <span class="pay-badge" [ngClass]="paymentStatusClass(selectedEventFull.paymentStatus)">
+              <i class="ti" [ngClass]="paymentStatusIcon(selectedEventFull.paymentStatus)"></i>
+              {{ paymentStatusLabel(selectedEventFull.paymentStatus) }}
+            </span>
+            <span class="pay-meta" *ngIf="selectedEventFull.receivedAmount && selectedEventFull.receivedAmount > 0">
+              · {{ selectedEventFull.receivedAmount | currency:'EUR':'symbol':'1.0-2' }} incassati
+            </span>
+            <span class="pay-meta" *ngIf="selectedEventFull.invoiceIssuedAt">
+              · Fattura {{ formatDayLabel(selectedEventFull.invoiceIssuedAt) }}
+            </span>
+            <span class="pay-meta" *ngIf="selectedEventFull.collectedAt">
+              · Incassato il {{ formatDayLabel(selectedEventFull.collectedAt) }}
             </span>
           </span>
         </div>
+
+        <div class="detail-row" *ngIf="selectedEventFull.band && selectedEventFull.band.length > 0">
+          <span class="dr-label">Formazione ({{ selectedEventFull.band.length }})</span>
+          <span class="dr-value">
+            <span class="band-chips">
+              <span class="band-chip" *ngFor="let m of selectedEventFull.band">
+                {{ m.name }}<span class="bc-inst" *ngIf="m.instrument"> · {{ m.instrument }}</span>
+              </span>
+            </span>
+          </span>
+        </div>
+
         <div class="detail-row" *ngIf="selectedEventFull.notes">
-          <span class="dr-label">📝 Note</span>
+          <span class="dr-label">Note</span>
           <span class="dr-value">{{ selectedEventFull.notes }}</span>
         </div>
       </div>
 
-      <!-- Pulsanti navigazione (solo se c'è indirizzo/venue) -->
       <div class="detail-nav" *ngIf="selectedEventFull.venue || selectedEventFull.address">
-        <button type="button" class="nav-btn waze" (click)="detailOpenNav('waze')">🧭 Waze</button>
-        <button type="button" class="nav-btn google" (click)="detailOpenNav('google')">🗺 Google Maps</button>
-        <button type="button" class="nav-btn apple" (click)="detailOpenNav('apple')">🍎 Apple Maps</button>
+        <button type="button" class="nav-btn waze" (click)="detailOpenNav('waze')"><i class="ti ti-brand-waze"></i> Waze</button>
+        <button type="button" class="nav-btn gmaps" (click)="detailOpenNav('google')"><i class="ti ti-map-2"></i> Google Maps</button>
+        <button type="button" class="nav-btn amaps" (click)="detailOpenNav('apple')"><i class="ti ti-brand-apple"></i> Apple Maps</button>
       </div>
     </div>
 
     <!-- ===== MODALITÀ MODIFICA ===== -->
-    <div class="detail-body" *ngIf="editMode" [formGroup]="detailForm">
+    <div class="dm-body" *ngIf="editMode" [formGroup]="detailForm">
       <div class="detail-form-grid">
-        <label class="span-2">
+        <label class="dfg-full">
           Titolo evento *
           <input type="text" formControlName="title">
         </label>
@@ -225,14 +343,38 @@
           Compenso netto (€)
           <input type="number" formControlName="netFee" min="0" step="10">
         </label>
-        <label class="span-2">
+
+        <label class="dfg-full">
           Tipo compenso
-          <select formControlName="compensoType">
+          <select formControlName="compensoType" (change)="onDetailCompensoTypeChange()">
             <option value="fuori_fattura">💵 Fuori fattura (contanti/privato)</option>
-            <option value="in_fattura">🧾 In fattura (fattura emessa)</option>
+            <option value="in_fattura">🧾 In fattura</option>
           </select>
         </label>
-        <label class="span-2">
+
+        <!-- Sezione incasso -->
+        <label>
+          Stato incasso
+          <select formControlName="paymentStatus">
+            <option value="da_incassare">Da incassare</option>
+            <option value="parziale">Parziale</option>
+            <option value="incassato">Incassato</option>
+          </select>
+        </label>
+        <label *ngIf="detailForm.get('paymentStatus')?.value !== 'incassato'">
+          Acconto ricevuto (€)
+          <input type="number" formControlName="receivedAmount" min="0" step="10" (input)="onDetailAccontoChange()">
+        </label>
+        <label *ngIf="detailForm.get('compensoType')?.value === 'in_fattura'">
+          Data fattura
+          <input type="date" formControlName="invoiceIssuedAt">
+        </label>
+        <label *ngIf="detailForm.get('paymentStatus')?.value === 'incassato'">
+          Data incasso
+          <input type="date" formControlName="collectedAt">
+        </label>
+
+        <label class="dfg-full">
           Stato
           <select formControlName="status">
             <option value="confirmed">Confermato</option>
@@ -240,22 +382,21 @@
             <option value="cancelled">Annullato</option>
           </select>
         </label>
-        <label class="span-2">
+        <label class="dfg-full">
           Note
           <textarea rows="2" formControlName="notes"></textarea>
         </label>
       </div>
 
-      <!-- Sezione Band (aggiungibile in qualsiasi momento) -->
       <div class="detail-band-section">
         <div class="band-header-row">
-          <h4>🎸 Formazione / Band</h4>
-          <button type="button" class="btn-outline btn-sm" (click)="addDetailBandMember()">+ Aggiungi musicista</button>
+          <span class="bh-label">Formazione / Band</span>
+          <button type="button" class="bh-add" (click)="addDetailBandMember()"><i class="ti ti-plus"></i> Aggiungi musicista</button>
         </div>
         <div class="band-list-form" [formArrayName]="'band'">
           <div class="band-member-row" *ngFor="let m of detailBandArray.controls; index as i" [formGroupName]="i">
-            <input type="text" formControlName="name" placeholder="Nome musicista">
-            <input type="text" formControlName="instrument" placeholder="Strumento">
+            <label>Nome<input type="text" formControlName="name" placeholder="Nome musicista"></label>
+            <label>Strumento<input type="text" formControlName="instrument" placeholder="Strumento"></label>
             <button type="button" class="btn-remove-small" (click)="removeDetailBandMember(i)" title="Rimuovi">✕</button>
           </div>
         </div>
@@ -264,20 +405,220 @@
     </div>
 
     <!-- ===== BARRA AZIONI SEMPRE VISIBILE ===== -->
-    <div class="detail-actions">
-      <div class="actions-left">
-        <button type="button" class="btn-danger" *ngIf="!editMode" (click)="deleteDetailEvent()">🗑 Elimina</button>
+    <div class="dm-footer">
+      <div class="dm-actions-left">
+        <button type="button" class="btn-danger" *ngIf="!editMode" (click)="deleteDetailEvent()"><i class="ti ti-trash"></i> Elimina</button>
       </div>
-      <div class="actions-right">
+      <div class="dm-actions-right">
         <ng-container *ngIf="!editMode">
-          <button type="button" class="btn-outline" (click)="closeEventDetail()">Chiudi</button>
-          <button type="button" class="btn-primary" (click)="toggleEdit()">✎ Modifica</button>
+          <button type="button" class="btn-ghost" (click)="closeEventDetail()">Chiudi</button>
+          <button type="button" class="btn-primary" (click)="toggleEdit()"><i class="ti ti-pencil"></i> Modifica</button>
         </ng-container>
         <ng-container *ngIf="editMode">
-          <button type="button" class="btn-outline" (click)="toggleEdit()">Annulla modifiche</button>
-          <button type="button" class="btn-primary" (click)="saveDetail()">💾 Salva modifiche</button>
+          <button type="button" class="btn-ghost" (click)="toggleEdit()">Annulla modifiche</button>
+          <button type="button" class="btn-primary" (click)="saveDetail()"><i class="ti ti-device-floppy"></i> Salva modifiche</button>
         </ng-container>
       </div>
     </div>
   </div>
 </div>
+
+<!-- ══════════════════════════════════════════ POP-UP NUOVO SERVIZIO -->
+<div class="detail-backdrop" *ngIf="showCreateEvent" (mousedown)="onBackdropMouseDown($event)" (click)="onCreateBackdropClick()">
+  <div class="detail-modal ce-modal" (click)="$event.stopPropagation()">
+
+    <!-- HEADER -->
+    <div class="dm-header">
+      <div class="dm-kicker">
+        <span class="ce-pill">
+          <i class="ti" [ngClass]="draft.kind === 'lesson' ? 'ti-school' : (draft.kind === 'dj_set' ? 'ti-disc' : 'ti-music')"></i>
+          {{ draft.kind === 'lesson' ? 'Nuova lezione' : (draft.kind === 'dj_set' ? 'Nuovo DJ set' : 'Nuovo concerto') }}
+        </span>
+        <span class="ce-date-chip"><i class="ti ti-calendar-event"></i> {{ formatDayLabel(selectedDate || today) }}</span>
+      </div>
+      <div class="dm-title-row">
+        <h2 class="dm-title">Aggiungi servizio</h2>
+        <button type="button" class="dm-close-btn" (click)="closeCreatePicker()">✕</button>
+      </div>
+    </div>
+
+    <!-- BODY -->
+    <div class="dm-body">
+      <!-- Tipo servizio -->
+      <div class="ce-segmented">
+        <button *ngIf="isMusicianProfile" type="button" class="ce-seg" [class.active]="draft.kind === 'concert'" (click)="chooseCreate('concert')"><i class="ti ti-music"></i> Concerto</button>
+        <button *ngIf="isDjProfile"       type="button" class="ce-seg" [class.active]="draft.kind === 'dj_set'"  (click)="chooseCreate('dj_set')"><i class="ti ti-disc"></i> DJ Set</button>
+        <button *ngIf="isTeacherProfile"  type="button" class="ce-seg" [class.active]="draft.kind === 'lesson'"  (click)="chooseCreate('lesson')"><i class="ti ti-school"></i> Lezione</button>
+      </div>
+
+      <div class="ce-grid">
+        <label class="ce-span2">
+          Titolo *
+          <input type="text" [(ngModel)]="draft.title" placeholder="Titolo evento/lezione">
+        </label>
+        <label>
+          Inizio *
+          <input type="time" [(ngModel)]="draft.timeStart">
+        </label>
+        <label>
+          Fine
+          <input type="time" [(ngModel)]="draft.timeEnd">
+        </label>
+
+        <div class="ce-span2 ce-contact-row">
+          <label>Contatto rubrica
+            <select [(ngModel)]="draft.contactId" (ngModelChange)="onContactChange()">
+              <option value="">Nessun contatto</option>
+              <option *ngFor="let c of contactsByPriority" [value]="c.id">
+                {{ c.displayName }} • medio {{ c.averageFee | currency:'EUR':'symbol':'1.0-0' }} • {{ c.paymentCadence === 'mensile' ? 'mensile' : 'prestazione' }}
+              </option>
+            </select>
+          </label>
+          <button type="button" class="ce-link-btn" (click)="toggleInlineContact()">
+            {{ showNewContactInline ? 'Chiudi' : '+ Nuovo contatto' }}
+          </button>
+        </div>
+
+        <div class="ce-span2 ce-grid ce-newcontact" *ngIf="showNewContactInline">
+          <label>Tipo
+            <select [(ngModel)]="newContactDraft.type">
+              <option value="band">Band</option>
+              <option value="school">Scuola</option>
+              <option value="student">Allievo</option>
+            </select>
+          </label>
+          <label>Nome
+            <input type="text" [(ngModel)]="newContactDraft.displayName">
+          </label>
+          <label>Priorità
+            <input type="number" min="1" max="5" [(ngModel)]="newContactDraft.priority">
+          </label>
+          <label>Compenso medio
+            <input type="number" min="0" [(ngModel)]="newContactDraft.averageFee">
+          </label>
+          <label>Fatturazione
+            <select [(ngModel)]="newContactDraft.billingMode">
+              <option value="in_fattura">In fattura</option>
+              <option value="fuori_fattura">Fuori fattura</option>
+            </select>
+          </label>
+          <label>Pagamento
+            <select [(ngModel)]="newContactDraft.paymentCadence">
+              <option value="prestazione">A prestazione</option>
+              <option value="mensile">Mensile</option>
+            </select>
+          </label>
+          <label *ngIf="newContactDraft.paymentCadence === 'mensile'">Regolazione mensile
+            <select [(ngModel)]="newContactDraft.monthlySettlement">
+              <option value="acconto">Acconti</option>
+              <option value="bonifico">Bonifico</option>
+            </select>
+          </label>
+          <div class="ce-span2 ce-newcontact-actions">
+            <button type="button" class="ce-link-btn" (click)="saveInlineContact()">Salva contatto</button>
+          </div>
+        </div>
+
+        <label class="ce-span2">
+          Venue / Scuola
+          <input type="text" [(ngModel)]="draft.venue" placeholder="Location o scuola">
+        </label>
+
+        <div class="ce-span2 ce-field">
+          <span>Indirizzo</span>
+          <div class="ce-address">
+            <input type="text" [(ngModel)]="draft.address" placeholder="Indirizzo"
+              (focus)="onDraftAddressFocus()"
+              (input)="onDraftAddressInput($any($event.target).value)"
+              (blur)="onDraftAddressBlur()">
+            <div class="ce-address-suggestions" *ngIf="addressFocused && addressSuggestions.length > 0">
+              <button type="button" *ngFor="let item of addressSuggestions" (mousedown)="selectDraftAddressSuggestion(item)">{{ item }}</button>
+            </div>
+          </div>
+          <button type="button" class="ce-link-btn" (click)="launchExpenseCalculatorFromDraft()"><i class="ti ti-route"></i> Calcola spese</button>
+        </div>
+      </div>
+
+      <!-- Sezione compenso -->
+      <div class="ce-compenso">
+        <div class="ce-compenso-title"><i class="ti ti-cash"></i> Compenso</div>
+        <div class="ce-grid">
+          <label>Lordo (€)
+            <input type="number" min="0" [(ngModel)]="draft.grossFee">
+          </label>
+          <label>Netto (€)
+            <input type="number" min="0" [(ngModel)]="draft.netFee">
+          </label>
+          <label class="ce-span2">Tipo
+            <select [(ngModel)]="draft.compensoType" (ngModelChange)="onDraftCompensoTypeChange()">
+              <option value="fuori_fattura">💵 Fuori fattura (contanti/privato)</option>
+              <option value="in_fattura">🧾 In fattura</option>
+            </select>
+          </label>
+          <label>Stato incasso
+            <select [(ngModel)]="draft.paymentStatus">
+              <option value="da_incassare">Da incassare</option>
+              <option value="parziale">Parziale</option>
+              <option value="incassato">Incassato</option>
+            </select>
+          </label>
+          <label *ngIf="draft.paymentStatus !== 'incassato'">Acconto ricevuto (€)
+            <input type="number" min="0" [(ngModel)]="draft.receivedAmount" (ngModelChange)="onDraftAccontoChange()">
+          </label>
+          <label *ngIf="draft.compensoType === 'in_fattura'">Data fattura
+            <input type="date" [(ngModel)]="draft.invoiceIssuedAt">
+          </label>
+        </div>
+        <p class="ce-hint" *ngIf="draft.compensoType === 'in_fattura' && draft.paymentStatus === 'da_incassare'">
+          <i class="ti ti-info-circle"></i>
+          Fattura predisposta, in attesa del pagamento. Segna "Incassato" quando il netto arriva sul conto.
+        </p>
+        <p class="ce-hint" *ngIf="draft.paymentStatus === 'da_incassare' && draft.compensoType === 'fuori_fattura'">
+          <i class="ti ti-info-circle"></i>
+          Il compenso resta "da incassare" fino alla serata: potrai confermarlo dal promemoria in Dashboard (o inserendo un acconto qui).
+        </p>
+      </div>
+
+      <div class="ce-grid">
+        <label class="ce-span2">
+          Note
+          <textarea rows="2" [(ngModel)]="draft.notes" placeholder="Note aggiuntive"></textarea>
+        </label>
+      </div>
+
+      <!-- Eventi già in agenda quel giorno -->
+      <div class="ce-existing" *ngIf="eventsForSelectedDate().length">
+        <div class="ce-existing-title"><i class="ti ti-calendar-event"></i> Già in agenda il {{ formatDayLabel(selectedDate || today) }}</div>
+        <div class="ce-existing-row" *ngFor="let ev of eventsForSelectedDate()" (click)="openDetailFromPopup(ev.id)">
+          <span class="ce-existing-dot" [ngClass]="chipClasses(ev)"></span>
+          <span class="ce-existing-name">{{ ev.title }} • {{ ev.timeStart || 'orario libero' }}</span>
+          <span class="pay-badge sm" [ngClass]="paymentStatusClass(ev.paymentStatus)">{{ paymentStatusLabel(ev.paymentStatus) }}</span>
+          <button type="button" class="ce-existing-del" (click)="deleteEventQuick(ev.id); $event.stopPropagation()" title="Elimina" aria-label="Elimina evento"><i class="ti ti-trash"></i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="dm-footer">
+      <div class="dm-actions-left">
+        <span class="ce-error" *ngIf="quickCreateError">{{ quickCreateError }}</span>
+        <span class="ce-ok" *ngIf="quickCreateDone">✓ {{ quickCreateLabel }}</span>
+      </div>
+      <div class="dm-actions-right">
+        <button type="button" class="btn-ghost" (click)="closeCreatePicker()">Annulla</button>
+        <button type="button" class="btn-primary" (click)="saveQuickCreate()"><i class="ti ti-device-floppy"></i> Salva servizio</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modale di conferma eliminazione evento -->
+<app-confirm-dialog
+  [open]="deleteConfirm.open"
+  title="Eliminare evento"
+  [message]="'Vuoi eliminare <strong>' + deleteConfirm.label + '</strong> dall\'agenda?'"
+  hint="Evento, concerto o lezione collegati verranno rimossi dalle viste attive e dai report."
+  confirmLabel="Elimina"
+  (confirmed)="confirmDeleteEvent()"
+  (cancelled)="cancelDeleteEvent()">
+</app-confirm-dialog>

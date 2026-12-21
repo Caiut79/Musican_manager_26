@@ -3,7 +3,7 @@
     <h1>Eventi</h1>
     <p class="subtitle">Gestisci concerti, prove e sessioni con compensi e formazione</p>
   </div>
-  <button class="btn-primary" (click)="showForm = !showForm">
+  <button type="button" class="btn-primary" (click)="showForm = !showForm">
     {{ showForm ? '✕ Chiudi' : '+ Nuovo evento' }}
   </button>
 </div>
@@ -28,7 +28,7 @@
     </label>
 
     <label class="span-2">Ora inizio *
-      <input type="time" formControlName="timeStart" style="max-width:160px">
+      <input type="time" formControlName="timeStart" class="time-input">
     </label>
 
     <label>Locale / Venue
@@ -90,17 +90,17 @@
 
 <!-- Filter -->
 <div class="filter-bar">
-  <button class="filter-btn" [class.active]="filterType === 'all'"       (click)="filterType = 'all'">Tutti</button>
-  <button class="filter-btn" [class.active]="filterType === 'concert'"   (click)="filterType = 'concert'">Concerti</button>
-  <button class="filter-btn" [class.active]="filterType === 'lesson'"    (click)="filterType = 'lesson'">Lezioni</button>
-  <button class="filter-btn" [class.active]="filterType === 'rehearsal'" (click)="filterType = 'rehearsal'">Prove</button>
+  <button type="button" class="filter-btn" [class.active]="filterType === 'all'"       (click)="filterType = 'all'">Tutti</button>
+  <button type="button" class="filter-btn" [class.active]="filterType === 'concert'"   (click)="filterType = 'concert'">Concerti</button>
+  <button type="button" class="filter-btn" [class.active]="filterType === 'lesson'"    (click)="filterType = 'lesson'">Lezioni</button>
+  <button type="button" class="filter-btn" [class.active]="filterType === 'rehearsal'" (click)="filterType = 'rehearsal'">Prove</button>
 </div>
 
 <!-- Events list -->
 <div class="empty-state" *ngIf="filteredEvents.length === 0">
   <span class="empty-icon">🎵</span>
   <p>Nessun evento trovato</p>
-  <button class="btn-primary" (click)="showForm = true">Aggiungi il primo evento</button>
+  <button type="button" class="btn-primary" (click)="showForm = true">Aggiungi il primo evento</button>
 </div>
 
 <div class="events-list">
@@ -118,7 +118,7 @@
         <div class="event-right">
           <span class="event-type-badge" [ngClass]="e.type">{{ typeLabel(e.type) }}</span>
           <span class="event-status" [ngClass]="e.status">{{ statusLabel(e.status) }}</span>
-          <button class="btn-remove" (click)="deleteEvent(e.id)" title="Elimina">🗑</button>
+          <button type="button" class="btn-remove" (click)="requestDeleteEvent(e)" title="Elimina">🗑</button>
         </div>
       </div>
 
@@ -136,10 +136,21 @@
 
       <!-- Navigation buttons -->
       <div class="event-nav" *ngIf="e.venue || e.address">
-        <button class="nav-btn-sm waze"   (click)="openEventNav(e, 'waze')">🧭 Waze</button>
-        <button class="nav-btn-sm google" (click)="openEventNav(e, 'google')">🗺 Google Maps</button>
-        <button class="nav-btn-sm apple"  (click)="openEventNav(e, 'apple')">🍎 Apple Maps</button>
+        <button type="button" class="nav-btn-sm waze"   (click)="openEventNav(e, 'waze')">🧭 Waze</button>
+        <button type="button" class="nav-btn-sm google" (click)="openEventNav(e, 'google')">🗺 Google Maps</button>
+        <button type="button" class="nav-btn-sm apple"  (click)="openEventNav(e, 'apple')">🍎 Apple Maps</button>
       </div>
     </div>
   </div>
 </div>
+
+<!-- Conferma eliminazione evento (soft delete per la reportistica) -->
+<app-confirm-dialog
+  [open]="deleteConfirm.open"
+  title="Eliminare evento"
+  [message]="'Vuoi eliminare <strong>' + deleteConfirm.label + '</strong> dall\'agenda?'"
+  hint="Evento, concerto o lezione collegati verranno rimossi dalle viste attive e dai report."
+  confirmLabel="Elimina"
+  (confirmed)="confirmDeleteEvent()"
+  (cancelled)="cancelDeleteEvent()">
+</app-confirm-dialog>

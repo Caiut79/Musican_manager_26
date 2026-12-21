@@ -25,23 +25,23 @@
 
 .count-badge {
   padding: 4px 10px;
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: 600;
-  background: #f3f4f6;
-  color: #374151;
+  background: var(--surface-2);
+  color: var(--text);
 
-  &.draft    { background: #fef3c7; color: #92400e; }
-  &.sent     { background: #dbeafe; color: #1e40af; }
-  &.signed   { background: #d1fae5; color: #065f46; }
-  &.archived { background: #e5e7eb; color: #374151; }
+  &.draft    { background: var(--clr-warning-light); color: var(--clr-warning); }
+  &.sent     { background: var(--clr-secondary-light); color: var(--clr-secondary); }
+  &.signed   { background: var(--clr-success-light); color: var(--clr-success); }
+  &.archived { background: var(--surface-2); color: var(--text-muted); }
 }
 
 .tab-bar {
   display: flex;
   gap: 6px;
   margin-bottom: 14px;
-  border-bottom: 2px solid #f3f4f6;
+  border-bottom: 2px solid var(--border);
   padding-bottom: 6px;
   flex-wrap: wrap;
 }
@@ -57,7 +57,7 @@
   color: var(--text-muted);
   transition: all 0.15s;
 
-  &:hover { background: #f3f4f6; color: var(--text); }
+  &:hover { background: var(--surface-2); color: var(--text); }
   &.active { background: var(--clr-primary-light); color: var(--clr-primary); font-weight: 600; }
 }
 
@@ -68,7 +68,7 @@
     width: 100%;
     max-width: 400px;
     padding: 9px 14px;
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     font-size: 13px;
     font-family: inherit;
@@ -79,8 +79,8 @@
 }
 
 .form-panel {
-  background: #fafafa;
-  border: 1px solid #e5e7eb;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 18px;
   margin-bottom: 16px;
@@ -113,16 +113,16 @@ label {
 
   input, select, textarea {
     padding: 8px 10px;
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     font-size: 13px;
     font-family: inherit;
-    background: #fff;
+    background: var(--surface);
     color: var(--text);
     transition: border-color 0.15s;
 
     &:focus { outline: none; border-color: var(--clr-primary); }
-    &.invalid { border-color: #ef4444; background: #fef2f2; }
+    &.invalid { border-color: var(--clr-danger); background: var(--clr-danger-light); }
     &[type='number'] { appearance: textfield; -moz-appearance: textfield; }
   }
 
@@ -146,14 +146,14 @@ label {
   align-items: center;
   justify-content: space-between;
   padding: 14px 16px;
-  background: #fff;
-  border: 1px solid #e5e7eb;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   gap: 12px;
   flex-wrap: wrap;
-  transition: box-shadow 0.15s;
+  transition: box-shadow var(--transition), border-color var(--transition), transform var(--transition);
 
-  &:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  &:hover { box-shadow: var(--shadow-md); border-color: var(--border-focus); transform: translateY(-2px); }
 }
 
 .cc-left {
@@ -211,13 +211,13 @@ label {
   font-size: 11px;
   font-weight: 600;
   padding: 3px 8px;
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
   white-space: nowrap;
 
-  &.status-draft    { background: #fef3c7; color: #92400e; }
-  &.status-sent     { background: #dbeafe; color: #1e40af; }
-  &.status-signed   { background: #d1fae5; color: #065f46; }
-  &.status-archived { background: #e5e7eb; color: #374151; }
+  &.status-draft    { background: var(--clr-warning-light); color: var(--clr-warning); }
+  &.status-sent     { background: var(--clr-secondary-light); color: var(--clr-secondary); }
+  &.status-signed   { background: var(--clr-success-light); color: var(--clr-success); }
+  &.status-archived { background: var(--surface-2); color: var(--text-muted); }
 }
 
 .cc-actions {
@@ -228,9 +228,9 @@ label {
 .btn-icon {
   width: 30px;
   height: 30px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: #fff;
+  background: var(--surface);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -239,7 +239,7 @@ label {
   transition: all 0.15s;
   padding: 0;
 
-  &:hover { background: #f3f4f6; border-color: #d1d5db; }
+  &:hover { background: var(--surface-2); border-color: var(--border-focus); }
 }
 
 .empty-state {
@@ -282,10 +282,10 @@ label {
   cursor: pointer;
   background: transparent;
   color: var(--text-muted);
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--border);
   transition: all 0.15s;
 
-  &:hover { background: #f3f4f6; color: var(--text); }
+  &:hover { background: var(--surface-2); color: var(--text); }
 }
 
 .field-hint {

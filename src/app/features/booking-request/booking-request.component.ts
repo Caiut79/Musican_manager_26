@@ -1,8 +1,9 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { SupabaseService } from '../../core/supabase.service';
-import { readEventsWithBackfill, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsForDisplay } from '../../core/local-storage.service';
 
 // Helper per parsing JSON sicuro da localStorage
 function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
@@ -19,6 +20,8 @@ interface CitySuggestion {
 
 @Component({
   selector: 'app-booking-request',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './booking-request.component.html',
   styleUrls: ['./booking-request.component.scss']
 })
@@ -189,7 +192,7 @@ export class BookingRequestComponent implements OnInit, OnDestroy {
     this.error = '';
     const base = this.form.value;
     const listRaw = localStorage.getItem('mm_booking_requests');
-    const list = listRaw ? JSON.parse(listRaw) : [];
+    const list = listRaw ? safeParse<any[]>(listRaw, []) : [];
     const batchId = crypto.randomUUID();
     const dateSlots = base.dates || [];
 

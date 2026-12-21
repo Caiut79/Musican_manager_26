@@ -1,5 +1,13 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { ActivatedRoute } from '@angular/router';
+
+// Helper per parsing JSON sicuro da localStorage
+function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try { return JSON.parse(raw) as T; }
+  catch { return fallback; }
+}
 
 type ContactEntry = {
   id: string;
@@ -13,6 +21,8 @@ type ContactEntry = {
 
 @Component({
   selector: 'app-privacy-consent',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './privacy-consent.component.html',
   styleUrls: ['./privacy-consent.component.scss']
 })
@@ -40,7 +50,7 @@ export class PrivacyConsentComponent implements OnInit {
       c.id === this.contact?.id ? { ...c, privacyConsentAccepted: true } : c
     ));
     localStorage.setItem('mm_contacts', JSON.stringify(contacts));
-    const consentMap = JSON.parse(localStorage.getItem('mm_parent_consents') || '{}');
+    const consentMap = safeParse<any>(localStorage.getItem('mm_parent_consents'), {});
     consentMap[this.contact.id] = now;
     localStorage.setItem('mm_parent_consents', JSON.stringify(consentMap));
     this.confirmed = true;
@@ -48,12 +58,12 @@ export class PrivacyConsentComponent implements OnInit {
   }
 
   private readContacts(): ContactEntry[] {
-    const parsed = JSON.parse(localStorage.getItem('mm_contacts') || '[]');
+    const parsed = safeParse<any[]>(localStorage.getItem('mm_contacts'), []);
     return Array.isArray(parsed) ? parsed : [];
   }
 
   private readConsentDate(id: string): string {
-    const consentMap = JSON.parse(localStorage.getItem('mm_parent_consents') || '{}');
+    const consentMap = safeParse<any>(localStorage.getItem('mm_parent_consents'), {});
     return `${consentMap[id] || ''}`;
   }
 }

@@ -1,7 +1,8 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { SupabaseService } from '../../core/supabase.service';
-import { readEventsWithBackfill, persistEventsWithSync, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill, persistEventsWithSync } from '../../core/local-storage.service';
 
 // Helper per parsing JSON sicuro da localStorage
 function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
@@ -71,6 +72,8 @@ type CommunicationLogEntry = {
 
 @Component({
   selector: 'app-communication',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './communication.component.html',
   styleUrls: ['./communication.component.scss']
 })

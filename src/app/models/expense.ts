@@ -31,4 +31,6 @@ export type Expense = {
   durationMin?: number;
   totalExpense: number;
   createdAt: string;
+  // Soft delete: se valorizzata la spesa è eliminata e nascosta dalle viste attive
+  deletedAt?: string;
 };

@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IdentityContextService } from '../../core/identity-context.service';
@@ -8,6 +9,8 @@ import { SupabaseService } from '../../core/supabase.service';
 
 @Component({
   selector: 'app-register',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './register.component.html',
   styleUrls: ['./register.component.scss']
 })

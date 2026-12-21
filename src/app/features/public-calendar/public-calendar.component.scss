@@ -1,0 +1,205 @@
+// ─── Pagina pubblica di condivisione calendario (sola lettura) ─────────────
+
+.public-cal-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 16px;
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 50%, #e0e7ff 100%);
+
+  @media (max-width: 430px) {
+    padding: calc(12px + env(safe-area-inset-top)) 10px calc(18px + env(safe-area-inset-bottom));
+  }
+}
+
+.public-cal-card {
+  width: 100%;
+  max-width: 720px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 20px 60px rgba(124, 58, 237, 0.12);
+  padding: 32px;
+  overflow: hidden;
+
+  @media (max-width: 430px) {
+    border-radius: 16px;
+    padding: 20px 16px 18px;
+  }
+}
+
+// ─── Header ─────────────────────────────────────────────────────────────────
+
+.public-cal-header {
+  text-align: center;
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+
+  h1 {
+    margin: 8px 0 6px;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text);
+
+    strong { color: var(--clr-primary); }
+
+    @media (max-width: 430px) {
+      font-size: 20px;
+      line-height: 1.2;
+    }
+  }
+}
+
+.cal-kicker {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: var(--clr-primary);
+  color: #fff;
+  border-radius: var(--radius-pill);
+  padding: 4px 14px;
+}
+
+.cal-subtitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+// ─── Stato vuoto ─────────────────────────────────────────────────────────────
+
+.cal-empty {
+  text-align: center;
+  padding: 40px 16px;
+  color: var(--text-muted);
+
+  .empty-icon { font-size: 40px; margin-bottom: 8px; }
+  p { margin: 4px 0; font-size: 15px; }
+  .empty-hint { font-size: 13px; opacity: 0.8; }
+}
+
+// ─── Gruppi mese / eventi ───────────────────────────────────────────────────
+
+.cal-months {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.cal-month-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--clr-primary);
+  text-transform: capitalize;
+}
+
+.cal-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cal-event {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.cal-event-date {
+  flex: 0 0 auto;
+  min-width: 120px;
+}
+
+.cal-event-weekday {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  text-transform: capitalize;
+}
+
+.cal-event-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cal-event-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cal-event-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.cal-event-type {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
+  background: var(--clr-primary-light);
+  color: var(--clr-primary);
+
+  &.type-concert { background: var(--clr-warning-light); color: var(--clr-warning); }
+  &.type-lesson  { background: var(--clr-secondary-light); color: var(--clr-secondary); }
+  &.type-dj_set  { background: #fce7f3; color: #9d174d; }
+}
+
+.cal-event-meta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.cal-meta-item {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+// ─── Footer / CTA ───────────────────────────────────────────────────────────
+
+.cal-footer {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.cal-cta {
+  display: inline-block;
+  background: var(--clr-primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 12px;
+  padding: 12px 28px;
+  transition: opacity 0.15s;
+
+  &:hover { opacity: 0.9; }
+}
+
+.cal-foot-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}

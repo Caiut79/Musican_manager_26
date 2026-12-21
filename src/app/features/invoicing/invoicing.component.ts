@@ -1,4 +1,12 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
+
+// Helper per parsing JSON sicuro da localStorage
+function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try { return JSON.parse(raw) as T; }
+  catch { return fallback; }
+}
 
 type InvoiceRole = 'musician' | 'teacher';
 type CustomerType = 'b2b' | 'privato';
@@ -72,6 +80,8 @@ const IVA_OPTIONS = [0, 4, 5, 10, 22];
 
 @Component({
   selector: 'app-invoicing',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './invoicing.component.html',
   styleUrls: ['./invoicing.component.scss']
 })
@@ -341,11 +351,14 @@ export class InvoicingComponent implements OnInit {
   }
 
   openPrintPreview(inv: InvoiceRecord): void {
+    const html = this.buildPrintableHtml(inv);
     const win = window.open('', '_blank', 'noopener,noreferrer');
     if (!win) return;
-    win.document.open();
-    win.document.write(this.buildPrintableHtml(inv));
-    win.document.close();
+    // Trasferisco head/body nel nuovo documento evitando document.write (deprecato)
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    win.document.title = doc.title;
+    win.document.head.innerHTML = doc.head.innerHTML;
+    win.document.body.innerHTML = doc.body.innerHTML;
     win.focus();
     setTimeout(() => { try { win.print(); } catch { } }, 300);
   }
@@ -517,7 +530,7 @@ export class InvoicingComponent implements OnInit {
   }
 
   private resolveEnabledRoles(): InvoiceRole[] {
-    const profile = JSON.parse(localStorage.getItem('mm_profile_snapshot') || '{}');
+    const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     const roleSettings = profile?.roleSettings || {};
     const musicianMode = `${roleSettings?.musician?.fiscalMode || profile?.musicianFiscalMode || ''}`.toLowerCase();
     const teacherMode = `${roleSettings?.teacher?.fiscalMode || profile?.teacherFiscalMode || ''}`.toLowerCase();
@@ -533,7 +546,7 @@ export class InvoicingComponent implements OnInit {
 
   private loadIssuer(role: InvoiceRole): InvoiceIssuer {
     const raw = localStorage.getItem(this.issuerStorageKey(role));
-    const profile = JSON.parse(localStorage.getItem('mm_profile_snapshot') || '{}');
+    const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     const firstName = `${profile?.firstName || ''}`.trim();
     const lastName = `${profile?.lastName || ''}`.trim();
     const defaultName = `${firstName} ${lastName}`.trim() || 'Professionista';
@@ -579,7 +592,7 @@ export class InvoicingComponent implements OnInit {
   }
 
   private readInvoices(): InvoiceRecord[] {
-    const raw = JSON.parse(localStorage.getItem('mm_invoices') || '[]');
+    const raw = safeParse<any[]>(localStorage.getItem('mm_invoices'), []);
     if (!Array.isArray(raw)) return [];
     return raw.map((x: any): InvoiceRecord => ({
       id: `${x?.id || ''}`,
@@ -603,7 +616,7 @@ export class InvoicingComponent implements OnInit {
   }
 
   private readContacts(): ContactEntry[] {
-    const raw = JSON.parse(localStorage.getItem('mm_contacts') || '[]');
+    const raw = safeParse<any[]>(localStorage.getItem('mm_contacts'), []);
     if (!Array.isArray(raw)) return [];
     return raw.map((x: any): ContactEntry => ({
       id: `${x?.id || ''}`,

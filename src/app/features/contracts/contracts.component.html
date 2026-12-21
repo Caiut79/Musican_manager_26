@@ -66,15 +66,9 @@
       </label>
     </div>
     <div class="row">
-      <label>Compenso concordato (€) *
+      <label>Compenso concordato (€ + IVA) *
         <input type="number" formControlName="agreedFee" min="0" step="10"
           [class.invalid]="isInvalid('agreedFee')">
-      </label>
-      <label>Fatturazione
-        <select formControlName="billingMode">
-          <option value="fuori_fattura">Fuori fattura / Privato</option>
-          <option value="in_fattura">In fattura</option>
-        </select>
       </label>
     </div>
     <label>Note / condizioni
@@ -109,9 +103,7 @@
           <span>{{ formatDate(c.eventDate) }}</span>
           <span *ngIf="c.eventLocation">· {{ c.eventLocation }}</span>
         </div>
-        <div class="cc-fee">{{ c.agreedFee | currency:'EUR':'symbol':'1.0-0' }} —
-          {{ c.billingMode === 'in_fattura' ? 'In fattura' : 'Fuori fattura' }}
-        </div>
+        <div class="cc-fee">{{ c.agreedFee | currency:'EUR':'symbol':'1.0-0' }} + IVA</div>
       </div>
     </div>
     <div class="cc-right">
@@ -119,6 +111,7 @@
         {{ statusIcons[c.status] }} {{ statusLabels[c.status] }}
       </span>
       <div class="cc-actions">
+        <button type="button" class="btn-icon" title="Anteprima contratto" (click)="viewContract(c.id)">👁</button>
         <button type="button" class="btn-icon" title="Scarica PDF" (click)="downloadContractPdf(c.id)">📄</button>
         <button type="button" class="btn-icon" title="Copia link" (click)="copyLink(c.id)">
           {{ copiedId === c.id ? '✓' : '🔗' }}

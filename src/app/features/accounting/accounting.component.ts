@@ -1,8 +1,9 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { EventDetail } from '../../models/event-detail';
 import { Expense } from '../../models/expense';
 import { ActivatedRoute } from '@angular/router';
-import { readEventsWithBackfill, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill } from '../../core/local-storage.service';
 
 // Helper per parsing JSON sicuro da localStorage
 function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
@@ -107,8 +108,24 @@ type MiniTaxDraft = {
   cooperativeTaxPercent: number;
 };
 
+// ─── Detrazioni / crediti d'imposta associati a un servizio ─────────────────
+//  'detrazione' → abbassa la base imponibile/tasse dovute (aumenta il netto)
+//  'credito'    → credito d'imposta riconosciuto (aumenta il netto disponibile)
+export type TaxDeductionKind = 'detrazione' | 'credito';
+
+export type TaxDeduction = {
+  id: string;
+  eventId: string;
+  label: string;
+  kind: TaxDeductionKind;
+  amount: number;
+  createdAt: string;
+};
+
 @Component({
   selector: 'app-accounting',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './accounting.component.html',
   styleUrls: ['./accounting.component.scss']
 })
@@ -120,6 +137,8 @@ export class AccountingComponent implements OnInit {
 
   // ─── Payments ──────────────────────────────────────────────────────────────
   payments: ServicePayment[] = [];
+  // Sezione attiva nella barra pulsanti in alto (una sola visibile alla volta)
+  activeSection: 'pagamenti' | 'entrate' | 'uscite' | 'riepilogo' = 'pagamenti';
   paymentTab: 'concerti' | 'lezioni' | 'totali' = 'concerti';
   isTeacher             = false;
   enpalsExemptProfile   = false;
@@ -145,6 +164,8 @@ export class AccountingComponent implements OnInit {
   expandedConcertBandKey: string | null = null;
   miniTaxEventId = '';
   miniTaxDraft: MiniTaxDraft = this.emptyMiniTaxDraft();
+  // Detrazioni/crediti fiscali persistiti per singolo servizio (chiave mm_tax_deductions)
+  taxDeductions: TaxDeduction[] = [];
   // Toggle visualizzazione chip "Band a prestazione" per evitare liste infinite
   showAllImmediateBands = false;
   showAllMonthlyAccontoBands = false;
@@ -164,13 +185,15 @@ export class AccountingComponent implements OnInit {
 
   trackByEventFn = (i: number, x: any) => x?.id ?? i;
   trackByGroupFn = (i: number, x: any) => x?.name ?? String(i);
+  trackByDeductionFn = (i: number, x: any) => x?.id ?? i;
 
   constructor(private route: ActivatedRoute) {}
 
   ngOnInit() {
-    this.events   = readEventsForDisplay();
+    this.events   = readEventsWithBackfill();
     this.expenses = safeParse<any[]>(localStorage.getItem('mm_expenses'), []);
     this.payments = safeParse<any[]>(localStorage.getItem('mm_service_payments'), []);
+    this.taxDeductions = this.normalizeTaxDeductions(safeParse<any[]>(localStorage.getItem('mm_tax_deductions'), []));
 
     const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     this.profileSnapshot = profile || {};
@@ -383,7 +406,17 @@ export class AccountingComponent implements OnInit {
   }
 
   totalReceivedForEvent(eventId: string): number {
-    return this.paymentsForEvent(eventId).reduce((s, p) => s + this.effectiveReceivedAmount(p), 0);
+    return this.round2(this.paymentsForEvent(eventId).reduce((s, p) => s + this.effectiveReceivedAmount(p), 0));
+  }
+
+  /** Residuo ancora da incassare per un servizio (mai negativo) */
+  paymentResidualForEvent(eventId: string): number {
+    return this.round2(Math.max(0, this.eventAgreedAmount(eventId) - this.totalReceivedForEvent(eventId)));
+  }
+
+  /** Cambia la sezione visibile dalla barra pulsanti in alto */
+  setSection(section: 'pagamenti' | 'entrate' | 'uscite' | 'riepilogo'): void {
+    this.activeSection = section;
   }
 
   // ─── Payment form ──────────────────────────────────────────────────────────
@@ -570,6 +603,55 @@ export class AccountingComponent implements OnInit {
     const gross = Math.max(0, Number(this.miniTaxDraft.gross || 0));
     if (this.miniTaxDraft.fiscalMode !== 'piva') return this.miniTaxImmediateNet;
     return this.round2(Math.max(0, gross - this.miniTaxDirectReserve));
+  }
+
+  // ─── Detrazioni fiscali del mini tool tasse ────────────────────────────────
+
+  /** Detrazioni/crediti registrati per un singolo servizio */
+  deductionsForEvent(eventId: string): TaxDeduction[] {
+    return this.taxDeductions.filter(d => d.eventId === eventId);
+  }
+
+  /** Somma delle detrazioni/crediti di un servizio (sempre >= 0) */
+  totalDeductionsForEvent(eventId: string): number {
+    return this.round2(
+      this.deductionsForEvent(eventId).reduce((sum, d) => sum + Math.max(0, Number(d.amount || 0)), 0)
+    );
+  }
+
+  /** Totale detrazioni del servizio attualmente aperto nel mini tool */
+  get miniTaxDeductionsTotal(): number {
+    return this.totalDeductionsForEvent(this.miniTaxEventId);
+  }
+
+  /** Netto stimato finale, maggiorato di detrazioni e crediti d'imposta */
+  get miniTaxNetAfterDeductions(): number {
+    return this.round2(this.miniTaxEstimatedNet + this.miniTaxDeductionsTotal);
+  }
+
+  /** Aggiunge una riga di detrazione vuota per il servizio indicato */
+  addTaxDeduction(event: EventDetail): void {
+    const deduction: TaxDeduction = {
+      id: crypto.randomUUID(),
+      eventId: event.id,
+      label: '',
+      kind: 'detrazione',
+      amount: 0,
+      createdAt: new Date().toISOString()
+    };
+    this.taxDeductions = [...this.taxDeductions, deduction];
+    this.persistTaxDeductions();
+  }
+
+  /** Rimuove una riga di detrazione */
+  removeTaxDeduction(id: string): void {
+    this.taxDeductions = this.taxDeductions.filter(d => d.id !== id);
+    this.persistTaxDeductions();
+  }
+
+  /** Persiste l'elenco detrazioni su localStorage */
+  persistTaxDeductions(): void {
+    localStorage.setItem('mm_tax_deductions', JSON.stringify(this.taxDeductions));
   }
 
   get draftIvaAmount(): number {
@@ -775,19 +857,56 @@ export class AccountingComponent implements OnInit {
     localStorage.setItem('mm_service_payments', JSON.stringify(this.payments));
   }
 
+  /** Compatta le azioni cooperativa: segna regolato (usato nella vista a band) */
+  toggleCoopSettlement(payment: ServicePayment): void {
+    this.markCooperativeSettled(payment.id);
+  }
+
+  /**
+   * Rimozione pagamento usata nella vista a band.
+   * Il template passa l'oggetto pagamento: inoltriamo solo il suo id a deletePayment,
+   * altrimenti il confronto `p.id !== id` fallirebbe e non eliminerebbe nulla.
+   */
+  removePayment(payment: ServicePayment): void {
+    this.deletePayment(payment.id);
+  }
+
   deletePayment(id: string): void {
+    if (!window.confirm('Eliminare questo pagamento?')) return;
     this.payments = this.payments.filter(p => p.id !== id);
     localStorage.setItem('mm_service_payments', JSON.stringify(this.payments));
   }
 
-  // ─── Totali ────────────────────────────────────────────────────────────────
-  get totalConcertiAgreed(): number   { return this.concertEvents.reduce((s, e) => s + (e.grossFee || 0), 0); }
-  get totalConcertiReceived(): number { return this.payments.filter(p => p.category === 'concerto').reduce((s, p) => s + this.effectiveReceivedAmount(p), 0); }
-  get totalLezioniAgreed(): number    { return this.lessonEvents.reduce((s, e) => s + (e.grossFee || 0), 0); }
-  get totalLezioniReceived(): number  { return this.payments.filter(p => p.category === 'lezione').reduce((s, p) => s + this.effectiveReceivedAmount(p), 0); }
-  get totalAllAgreed(): number        { return this.totalConcertiAgreed + this.totalLezioniAgreed; }
-  get totalAllReceived(): number      { return this.totalConcertiReceived + this.totalLezioniReceived; }
-  get totalAllPending(): number       { return this.totalAllAgreed - this.totalAllReceived; }
+  // ─── Totali (tracciamento automatico pattuito / incassato / in attesa) ──────
+  get totalConcertiAgreed(): number   { return this.round2(this.concertEvents.reduce((s, e) => s + Number(e.grossFee || 0), 0)); }
+  get totalConcertiReceived(): number { return this.round2(this.payments.filter(p => p.category === 'concerto').reduce((s, p) => s + this.effectiveReceivedAmount(p), 0)); }
+  get totalLezioniAgreed(): number    { return this.round2(this.lessonEvents.reduce((s, e) => s + Number(e.grossFee || 0), 0)); }
+  get totalLezioniReceived(): number  { return this.round2(this.payments.filter(p => p.category === 'lezione').reduce((s, p) => s + this.effectiveReceivedAmount(p), 0)); }
+  get totalAllAgreed(): number        { return this.round2(this.totalConcertiAgreed + this.totalLezioniAgreed); }
+  get totalAllReceived(): number      { return this.round2(this.totalConcertiReceived + this.totalLezioniReceived); }
+  get totalAllPending(): number       { return this.round2(this.totalAllAgreed - this.totalAllReceived); }
+  // ─── Residui da incassare (mai negativi, per il bilancio) ───────────────────
+  get totalConcertiOutstanding(): number { return this.round2(Math.max(0, this.totalConcertiAgreed - this.totalConcertiReceived)); }
+  get totalLezioniOutstanding(): number  { return this.round2(Math.max(0, this.totalLezioniAgreed - this.totalLezioniReceived)); }
+  get totalAllOutstanding(): number      { return this.round2(Math.max(0, this.totalAllPending)); }
+
+  // ─── Bilancio di cassa (incassi reali − uscite) ─────────────────────────────
+  /** Somma di tutti gli importi effettivamente incassati (storico completo) */
+  get totalReceivedAllTime(): number {
+    return this.round2(this.payments.reduce((s, p) => s + this.effectiveReceivedAmount(p), 0));
+  }
+  /** Somma di tutte le uscite registrate (storico completo) */
+  get totalExpensesAllTime(): number {
+    return this.round2(this.expenses.reduce((s, e) => s + Number(e.totalExpense || 0), 0));
+  }
+  /** Saldo di cassa reale = incassato − uscite (registrazione definitiva nel bilancio) */
+  get cashBalance(): number {
+    return this.round2(this.totalReceivedAllTime - this.totalExpensesAllTime);
+  }
+  /** Totale detrazioni/crediti fiscali registrati su tutti i servizi */
+  get totalTaxDeductions(): number {
+    return this.round2(this.taxDeductions.reduce((s, d) => s + Math.max(0, Number(d.amount || 0)), 0));
+  }
 
   // ─── Label helpers ─────────────────────────────────────────────────────────
   paymentModeLabel(mode: PaymentMode): string {
@@ -821,15 +940,17 @@ export class AccountingComponent implements OnInit {
   }
 
   eventBandLabel(event: EventDetail): string {
-    const mapped = this.concertBandByEventId.get(`${event.id || ''}`);
+    const mapped = this.bandNameFromValue(this.concertBandByEventId.get(`${event.id || ''}`));
     if (mapped) return mapped;
     const notes = `${event.notes || ''}`;
     const match = notes.match(/\[Rubrica:([^\]]+)\]/i);
-    if (match?.[1]) return match[1].trim();
-    if (event.venue) return event.venue;
+    const contactName = this.bandNameFromValue(match?.[1]);
+    if (contactName) return contactName;
+    const venue = this.bandNameFromValue(event.venue);
+    if (venue) return venue;
     // Se arriviamo al titolo: PULIAMOLO per estrarre solo il vero nome band
     // invece di avere 150 chip diversi tipo "L.R. Aquarius Sant'Andrea Pd"
-    return this.smartCleanTitleForBandLabel(event.title);
+    return this.smartCleanTitleForBandLabel(this.bandNameFromValue(event.title));
   }
 
   /**
@@ -995,6 +1116,8 @@ export class AccountingComponent implements OnInit {
   }
 
   private applyRouteContext(): void {
+    // Arrivando da Dashboard/Concerti con un evento nei query param apro la sezione Pagamenti
+    this.activeSection = 'pagamenti';
     const qp = this.route.snapshot.queryParamMap;
     const eventId = `${qp.get('eventId') || ''}`.trim();
     const band = `${qp.get('band') || ''}`.trim();
@@ -1015,7 +1138,15 @@ export class AccountingComponent implements OnInit {
     if (!eventId) return;
     this.paymentTab = 'concerti';
     const target = this.events.find(e => e.id === eventId && (e.type === 'concert' || e.type === 'dj_set'));
-    if (!target) return;
+    if (!target) {
+      // Servizio di tipo lezione: apri il tab Lezioni (se docente) e il form di incasso
+      const lesson = this.events.find(e => e.id === eventId && e.type === 'lesson');
+      if (lesson && this.isTeacher) {
+        this.paymentTab = 'lezioni';
+        this.openPaymentForm(lesson);
+      }
+      return;
+    }
     if (paymentCadence === 'mensile') {
       this.openMonthlyConcertPaymentForm(target, monthlyAction === 'bonifico' ? 'bonifico' : 'acconto');
       if (extraExpensesOutsideInvoice === '1') this.draft.includeExpensesInInvoice = false;
@@ -1110,6 +1241,22 @@ export class AccountingComponent implements OnInit {
     });
   }
 
+  /** Normalizza (e rende tollerante a dati corrotti) l'elenco detrazioni letto da localStorage */
+  private normalizeTaxDeductions(raw: any[]): TaxDeduction[] {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter(d => d && typeof d === 'object')
+      .map(d => ({
+        id: `${d.id || crypto.randomUUID()}`,
+        eventId: `${d.eventId || ''}`,
+        label: `${d.label || ''}`,
+        kind: (d.kind === 'credito' ? 'credito' : 'detrazione') as TaxDeductionKind,
+        amount: Math.max(0, this.round2(Number(d.amount || 0))),
+        createdAt: `${d.createdAt || new Date().toISOString()}`
+      }))
+      .filter(d => d.eventId.length > 0);
+  }
+
   private detectCooperativeProfileForConcerts(profile: any): boolean {
     const roleSettings = profile?.roleSettings || {};
     const musicianMode = `${roleSettings?.musician?.fiscalMode || ''}`.toLowerCase();
@@ -1134,7 +1281,7 @@ export class AccountingComponent implements OnInit {
     if (Array.isArray(contacts)) {
       for (const contact of contacts) {
         if (`${contact?.type || ''}` !== 'band') continue;
-        const display = `${contact?.displayName || ''}`.trim();
+        const display = this.bandNameFromValue(contact?.displayName);
         if (!display) continue;
         const key = this.normalizeBandKey(display);
         const cadence = `${contact?.paymentCadence || ''}`.toLowerCase() === 'mensile' ? 'mensile' : 'prestazione';
@@ -1169,13 +1316,34 @@ export class AccountingComponent implements OnInit {
 
   private resolveBandFromConcertRecord(concert: any): string {
     const fromBands = Array.isArray(concert?.bands)
-      ? concert.bands.map((x: any) => `${x || ''}`.trim()).filter(Boolean)
+      ? concert.bands.map((x: any) => this.bandNameFromValue(x)).filter(Boolean)
       : [];
     if (fromBands.length) return fromBands.join(', ');
-    const venue = `${concert?.venue || ''}`.trim();
+    const venue = this.bandNameFromValue(concert?.venue);
     if (venue) return venue;
-    const title = `${concert?.title || ''}`.trim();
-    return title;
+    return this.bandNameFromValue(concert?.title);
+  }
+
+  private bandNameFromValue(value: any): string {
+    if (typeof value === 'string' || typeof value === 'number') {
+      const name = `${value}`.trim();
+      return name === '[object Object]' ? '' : name;
+    }
+    if (!value || typeof value !== 'object') return '';
+    const candidates = [
+      value.displayName,
+      value.display_name,
+      value.name,
+      value.bandName,
+      value.band_name,
+      value.title,
+      value.label
+    ];
+    for (const candidate of candidates) {
+      const name = this.bandNameFromValue(candidate);
+      if (name) return name;
+    }
+    return '';
   }
 
   private normalizeBandKey(value: string): string {

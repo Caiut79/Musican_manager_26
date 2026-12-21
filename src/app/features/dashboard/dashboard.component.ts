@@ -1,14 +1,13 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { Router } from '@angular/router';
 import { FormBuilder, FormGroup, FormArray, Validators } from '@angular/forms';
 import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
-import { EventDetail, BandMember } from '../../models/event-detail';
+import { EventDetail, BandMember, PaymentStatus } from '../../models/event-detail';
 import { AppNotification } from '../../models/notification';
 import { SupabaseService } from '../../core/supabase.service';
 import { formatItalianAddressLabel, italianAddressTypeScore } from '../../core/italian-geo';
 import { readEventsWithBackfill, persistEventsWithSync, runMigration_MarkPastEventsPaidZero, runMigration_DeduplicateEvents } from '../../core/local-storage.service';
-import { GoogleCalendarService } from '../../core/google-calendar.service';
 
 // Helper parsing JSON sicuro da localStorage (pattern condiviso)
 function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
@@ -44,6 +43,10 @@ type QuickCreateDraft = {
   address: string;
   grossFee: number;
   netFee: number;
+  compensoType: 'fuori_fattura' | 'in_fattura';
+  paymentStatus: PaymentStatus;
+  receivedAmount: number;
+  invoiceIssuedAt: string;
   notes: string;
 };
 
@@ -104,7 +107,7 @@ type OverduePrompt = {
   eventId: string;
   title: string;
   date: string;
-  type: 'concert' | 'dj_set';
+  type: 'concert' | 'dj_set' | 'lesson';
   paymentCadence: 'prestazione' | 'mensile';
   monthlySettlement: 'acconto' | 'bonifico';
   bandName: string;
@@ -114,6 +117,8 @@ type OverduePrompt = {
 
 @Component({
   selector: 'app-dashboard',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss']
 })
@@ -126,6 +131,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   calendarWeeks: CalendarCell[][] = [];
   selectedDate: string | null = null;
+  showCreateEvent = false;   // pop-up (modale) di inserimento nuovo evento
   quickCreateDone = false;
   quickCreateLabel = '';
   quickCreateError = '';
@@ -152,12 +158,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   overduePrompts: OverduePrompt[] = [];
   overduePromptIndex = 0;
   showOverduePrompt = false;
-  overdueStep: 'start' | 'statusAsk' | 'paymentAsk' | 'paymentAmount' | 'done' = 'start';
+  overdueStep: 'start' | 'statusAsk' | 'retainPercentAsk' | 'paymentAsk' | 'paymentAmount' | 'done' = 'start';
   overdueEventOutcome: 'effettuato' | 'annullato' | 'rimborsato' | 'da_fare' = 'effettuato';
   overduePaymentAmount = 0;
   overdueMonthlyKind: 'acconto' | 'bonifico' | 'contanti' = 'acconto';
-  gcalQuickMsg = '';
-  gcalState: 'not_configured' | 'disconnected' | 'connecting' | 'connected' | 'expired' | 'error' = 'disconnected';
 
   // Stato modale dettaglio evento (CRUD)
   showEventDetail = false;
@@ -192,7 +196,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
   constructor(
     private router: Router,
     private supabase: SupabaseService,
-    private gcal: GoogleCalendarService,
     private fb: FormBuilder
   ) {
     // Inizializza il form di dettaglio/modifica evento (riutilizzato dal modale)
@@ -207,6 +210,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       grossFee:     [0, [Validators.min(0)]],
       netFee:       [0, [Validators.min(0)]],
       compensoType: ['fuori_fattura'],
+      // Default "da incassare": il compenso non risulta incassato finché l'evento non si è svolto
+      paymentStatus: ['da_incassare'],
+      receivedAmount: [0, [Validators.min(0)]],
+      invoiceIssuedAt: [''],
+      collectedAt:  [''],
       status:       ['pending'],
       notes:        [''],
       band:         this.fb.array([]),
@@ -235,15 +243,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
-    // Stato connessione GCal (snapshot iniziale)
-    this.gcalState = this.gcal.connectionStateSnapshot;
-
-    // Quando GCal importa eventi remoti → ricarica subito tutti gli array in memoria
-    this.gcal.eventsChanged$.pipe(takeUntil(this._destroy$)).subscribe(() => {
-      this._reloadEventsFromStorage();
-      this.buildCalendar();
-    });
-
     const firstName = localStorage.getItem('mm_firstName') || '';
     const lastName  = localStorage.getItem('mm_lastName') || '';
     this.musicianName = [firstName, lastName].filter(Boolean).join(' ');
@@ -257,7 +256,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.draft = this.createDefaultDraft(this.defaultQuickCreateKind());
     }
 
-    // Per la Dashboard vogliamo TUTTO lo storico locale, non il cutoff di sync Google.
+    // Per la Dashboard vogliamo TUTTO lo storico locale, non un filtro sulla data.
     const storedEvents: EventDetail[] = readEventsWithBackfill();
     const withSignedContracts = this.ensureSignedContractsInEvents(storedEvents);
     const cleanedEvents = this.cleanupDashboardDraftEvents(withSignedContracts);
@@ -335,6 +334,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this._destroy$.complete();
   }
 
+  /* ── trackBy: evita di ricreare il DOM quando i getter producono
+   *  nuovi array ad ogni ciclo di change detection ── */
+  trackByIndex   = (index: number): number => index;
+  trackByRoute   = (_i: number, link: { route: string }): string => link.route;
+  trackById      = (_i: number, item: { id: string }): string => item.id;
+  trackByDate    = (_i: number, cell: CalendarCell): string => cell.date;
+  trackByName    = (_i: number, item: { name: string }): string => item.name;
+  trackByEventId = (_i: number, ev: { id: string }): string => ev.id;
+
   get quickLinks() {
     return this.baseQuickLinks.filter(link => {
       if (link.role === 'musician') return this.isMusicianProfile;
@@ -344,7 +352,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   markAllRead() {
-    const all: AppNotification[] = JSON.parse(localStorage.getItem('mm_notifications') || '[]');
+    const all: AppNotification[] = safeParse<AppNotification[]>(localStorage.getItem('mm_notifications'), []);
     all.forEach(n => n.read = true);
     localStorage.setItem('mm_notifications', JSON.stringify(all));
     this.notifications.forEach(n => n.read = true);
@@ -364,6 +372,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   openCreatePicker(cell: CalendarCell): void {
     if (!cell.currentMonth) return;
     this.selectedDate = cell.date;
+    this.showCreateEvent = true;
     this.quickCreateDone = false;
     this.quickCreateLabel = '';
     this.quickCreateError = '';
@@ -372,6 +381,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   closeCreatePicker(): void {
     this.selectedDate = null;
+    this.showCreateEvent = false;
   }
 
   chooseCreate(kind: QuickCreateKind): void {
@@ -457,7 +467,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.quickCreateError = 'Inserisci nome contatto rubrica';
       return;
     }
-    const all = JSON.parse(localStorage.getItem('mm_contacts') || '[]');
+    const all = safeParse<any[]>(localStorage.getItem('mm_contacts'), []);
     const created = {
       id: crypto.randomUUID(),
       type: this.newContactDraft.type,
@@ -525,10 +535,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.quickCreateError = 'Slot già occupato: scegli un altro orario';
       return;
     }
+    if (!window.confirm('Salvare questo nuovo servizio in agenda?')) return;
     const now = new Date().toISOString();
     const isLesson = this.draft.kind === 'lesson';
     const isDjSet = this.draft.kind === 'dj_set';
-    const billing = this.resolveBillingForDraft(this.draft.kind);
+    const isInFattura = this.draft.compensoType === 'in_fattura';
     const event: EventDetail = {
       id: crypto.randomUUID(),
       title,
@@ -541,7 +552,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
       band: [],
       grossFee: Number(this.draft.grossFee || 0),
       netFee: Number(this.draft.netFee || 0),
-      compensoType: billing.compensoType,
+      compensoType: this.draft.compensoType,
+      paymentStatus: this.draft.paymentStatus,
+      receivedAmount: Number(this.draft.receivedAmount || 0),
+      // La fattura è "emessa" di default il giorno stesso dell'evento (modificabile dopo)
+      invoiceIssuedAt: isInFattura ? (this.draft.invoiceIssuedAt || this.selectedDate) : null,
+      // Se già incassato (es. contanti fuori fattura) registriamo la data di incasso
+      collectedAt: this.draft.paymentStatus === 'incassato' ? this.selectedDate : null,
       notes: this.draft.notes || '',
       status: 'pending',
       createdAt: now,
@@ -556,9 +573,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         : 'Pagamento: a prestazione (saldo immediato)';
       event.notes = `${event.notes ? `${event.notes} • ` : ''}${paymentStamp}`;
     }
-    if (billing.note) {
-      event.notes = `${event.notes ? `${event.notes} • ` : ''}${billing.note}`;
-    }
+    event.notes = `${event.notes ? `${event.notes} • ` : ''}Fatturazione: ${isInFattura ? 'in fattura' : 'fuori fattura'}`;
     const all: EventDetail[] = readEventsWithBackfill();
     all.push(event);
     persistEventsWithSync(all);
@@ -578,11 +593,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return this.allEvents.filter(e => e.date === this.selectedDate);
   }
 
-  deleteEventFromDashboard(eventId: string): void {
+  deleteEventFromDashboard(eventId: string, skipConfirm = false): void {
+    if (!skipConfirm) {
+      const target = this.allEvents.find(e => e.id === eventId);
+      const label = target ? `"${target.title}"` : 'questo evento';
+      if (!window.confirm(`Eliminare definitivamente ${label}? L'operazione non può essere annullata.`)) return;
+    }
     const all = readEventsWithBackfill();
     const filtered = all.filter(e => e.id !== eventId);
     persistEventsWithSync(filtered);
-    const concerts = JSON.parse(localStorage.getItem('mm_concerts') || '[]');
+    const concerts = safeParse<any[]>(localStorage.getItem('mm_concerts'), []);
     if (Array.isArray(concerts)) {
       const nextConcerts = concerts.filter((concert: any) => `${concert?.id || ''}` !== `${eventId || ''}`);
       localStorage.setItem('mm_concerts', JSON.stringify(nextConcerts));
@@ -620,7 +640,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** 📖 Carica TUTTI gli executionStatus da mm_concerts (annullato / rimborsato / effettuato / da_fare)
    *  in una mappa: è la fonte più veritiera per i colori dei chip sul calendario. */
   private refreshConcertExecutionStatusMap(): void {
-    const raw = JSON.parse(localStorage.getItem('mm_concerts') || '[]');
+    const raw = safeParse<any[]>(localStorage.getItem('mm_concerts'), []);
     const concerts = Array.isArray(raw) ? raw : [];
     const map = new Map<string, 'effettuato' | 'annullato' | 'rimborsato' | 'da_fare'>();
     for (const c of concerts) {
@@ -757,6 +777,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private createDefaultDraft(kind: QuickCreateKind): QuickCreateDraft {
+    const billing = this.resolveBillingForDraft(kind);
     return {
       kind,
       title: kind === 'lesson' ? 'Lezione' : (kind === 'dj_set' ? 'DJ Set' : 'Concerto'),
@@ -767,12 +788,18 @@ export class DashboardComponent implements OnInit, OnDestroy {
       address: '',
       grossFee: 0,
       netFee: 0,
+      compensoType: billing.compensoType,
+      // Il compenso parte SEMPRE "da incassare": diventa "incassato" solo
+      // dopo la serata (confermato dal pop-up post-evento in Dashboard).
+      paymentStatus: 'da_incassare',
+      receivedAmount: 0,
+      invoiceIssuedAt: '',
       notes: ''
     };
   }
 
   private resolveBillingForDraft(kind: QuickCreateKind): { compensoType: 'fuori_fattura' | 'in_fattura'; note: string } {
-    const snapshot = JSON.parse(localStorage.getItem('mm_profile_snapshot') || '{}');
+    const snapshot = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     const lessonMode = snapshot.lessonBillingMode === 'in_fattura' ? 'in_fattura' : 'fuori_fattura';
     const musicMode = snapshot.musicBillingMode === 'in_fattura' ? 'in_fattura' : 'fuori_fattura';
     const workerType = `${snapshot.workerType || ''}`;
@@ -790,7 +817,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private readContacts(): ContactEntry[] {
-    const parsed = JSON.parse(localStorage.getItem('mm_contacts') || '[]');
+    const parsed = safeParse<any[]>(localStorage.getItem('mm_contacts'), []);
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map((x: any): ContactEntry => ({
@@ -808,14 +835,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   // ─── Payment alerts ────────────────────────────────────────────────────────
-  /** Events in the last 7 days + next 3 days with no payment recorded */
+  /** Eventi degli ultimi 7 giorni senza pagamento registrato */
   get unpaidAlerts(): { id: string; title: string; date: string; type: string; counterpart: string }[] {
-    const payments: { eventId: string }[] = JSON.parse(localStorage.getItem('mm_service_payments') || '[]');
+    const payments: { eventId: string }[] = safeParse<{ eventId: string }[]>(localStorage.getItem('mm_service_payments'), []);
     const paidIds = new Set(payments.map(p => p.eventId));
     const past7  = new Date(); past7.setDate(past7.getDate() - 7);
-    const next3  = new Date(); next3.setDate(next3.getDate() + 3);
     const from = this.toLocalIsoDate(past7);
-    const to   = this.toLocalIsoDate(next3);
     return this.allEvents
       .filter(e => e.type === 'concert' || e.type === 'lesson' || e.type === 'dj_set')
       .filter(e => e.date >= from && e.date <= this.today)
@@ -832,7 +857,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** Events that have only acconto payments (saldo still pending) */
   get pendingBalanceAlerts(): { id: string; title: string; date: string; acconto: number; agreed: number; counterpart: string }[] {
     const payments: { eventId: string; paymentType: string; receivedAmount: number }[] =
-      JSON.parse(localStorage.getItem('mm_service_payments') || '[]');
+      safeParse<{ eventId: string; paymentType: string; receivedAmount: number }[]>(localStorage.getItem('mm_service_payments'), []);
     const byEvent: Record<string, typeof payments> = {};
     for (const p of payments) {
       if (!byEvent[p.eventId]) byEvent[p.eventId] = [];
@@ -862,7 +887,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const contextRaw = localStorage.getItem('mm_dashboard_expense_context');
     if (!contextRaw) return;
     const resultRaw = localStorage.getItem('mm_dashboard_expense_result');
-    const context = JSON.parse(contextRaw || '{}');
+    const context = safeParse<any>(contextRaw, {});
     const draft = context?.draft || {};
     this.selectedDate = `${context?.selectedDate || this.today}`;
     this.quickCreateError = '';
@@ -878,10 +903,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
       address: `${draft.address || ''}`,
       grossFee: Number(draft.grossFee || 0),
       netFee: Number(draft.netFee || 0),
+      compensoType: draft.compensoType === 'in_fattura' ? 'in_fattura' : 'fuori_fattura',
+      paymentStatus: draft.paymentStatus === 'parziale' || draft.paymentStatus === 'incassato' ? draft.paymentStatus : 'da_incassare',
+      receivedAmount: Number(draft.receivedAmount || 0),
+      invoiceIssuedAt: `${draft.invoiceIssuedAt || ''}`,
       notes: `${draft.notes || ''}`
     };
+    // Riapriamo il pop-up con i dati ripristinati dal calcolo spese
+    this.showCreateEvent = true;
     if (resultRaw) {
-      const result = JSON.parse(resultRaw || '{}');
+      const result = safeParse<any>(resultRaw, {});
       const totalExpense = Number(result?.totalExpense || 0);
       if (Number.isFinite(totalExpense) && totalExpense > 0) {
         const gross = Number(this.draft.grossFee || 0);
@@ -979,7 +1010,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private hasAnyPayment(eventId: string): boolean {
-    const payments: { eventId?: string }[] = JSON.parse(localStorage.getItem('mm_service_payments') || '[]');
+    const payments: { eventId?: string }[] = safeParse<{ eventId?: string }[]>(localStorage.getItem('mm_service_payments'), []);
     return payments.some(payment => payment.eventId === eventId);
   }
 
@@ -996,14 +1027,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const state = this.readOverduePromptState();
     const dismissed = new Set(state.date === this.today ? state.dismissedEventIds : []);
     const processed = this.readOverdueProcessedEventIds();
+    const nowMinutes = this.currentMinutesOfDay();
     const candidates = this.allEvents
-      .filter(e => (e.type === 'concert' || e.type === 'dj_set'))
       .filter(e => e.status !== 'cancelled')
-      .filter(e => e.date < this.today)
+      .filter(e => {
+        // Concerti / DJ set: solo se sono in un giorno PASSATO
+        if (e.type === 'concert' || e.type === 'dj_set') return e.date < this.today;
+        // Lezioni: solo se sono già finite OGGI (dopo l'orario di fine)
+        if (e.type === 'lesson') {
+          return e.date === this.today && nowMinutes >= this.lessonEndMinutes(e);
+        }
+        return false;
+      })
       .filter(e => !dismissed.has(e.id))
       .filter(e => !processed.has(e.id))
       .filter(e => {
-        // Salta i concerti GIA' marcati Annullati o Rimborsati (non serve chiedere come é andato!)
+        // Salta gli eventi GIA' marcati Annullati o Rimborsati (non serve chiedere come é andata!)
         const exec = this.concertExecutionStatusMap.get(e.id);
         return exec !== 'rimborsato' && exec !== 'annullato' && exec !== 'effettuato';
       });
@@ -1017,9 +1056,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
       }
       prompts.push({
         eventId: ev.id,
-        title: `${ev.title || 'Concerto'}`,
+        title: `${ev.title || (ev.type === 'lesson' ? 'Lezione' : 'Concerto')}`,
         date: ev.date,
-        type: ev.type === 'dj_set' ? 'dj_set' : 'concert',
+        type: ev.type === 'dj_set' ? 'dj_set' : (ev.type === 'lesson' ? 'lesson' : 'concert'),
         paymentCadence: info.paymentCadence,
         monthlySettlement: info.monthlySettlement,
         bandName: info.bandName,
@@ -1069,15 +1108,53 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.overdueEventOutcome = outcome;
     this.applyOverdueOutcome(p.eventId, outcome);
 
-    // ⛔ Se ANNULLATO → salta TUTTA la parte dei pagamenti e passa SUBITO al prossimo evento scaduto
-    if (outcome === 'annullato') {
-      this.markOverdueEventProcessed(p.eventId);
-      this.dismissOverduePrompt(p.eventId); // non si ripresenta oggi
-      this.nextOverduePrompt(); // ← passa al prossimo o chiude popup se finiti
+    // ⛔ Annullato/Rimborsato → chiedo SUBITO la % trattenuta con dei pulsanti rapidi
+    if (outcome === 'annullato' || outcome === 'rimborsato') {
+      this.overdueStep = 'retainPercentAsk';
       return;
     }
 
     this.overdueStep = 'paymentAsk';
+  }
+
+  /** Percentuale del compenso effettivamente incassata/trattenuta
+   *  per un evento Annullato o Rimborsato (0/25/50/75/100%).
+   *  0% → nulla incassato; > 0% → registra un pagamento pari alla % del lordo. */
+  selectOverdueRetainedPercent(percent: number): void {
+    const p = this.currentOverduePrompt;
+    if (!p) return;
+    const safePercent = Math.min(100, Math.max(0, Number(percent) || 0));
+    const isRefund = this.overdueEventOutcome === 'rimborsato';
+
+    if (safePercent > 0) {
+      const amount = this.round2(Number(p.grossFee || 0) * safePercent / 100);
+      if (amount > 0) {
+        const all: ServicePayment[] = safeParse<ServicePayment[]>(localStorage.getItem('mm_service_payments'), []);
+        all.unshift({
+          id: crypto.randomUUID(),
+          createdAt: new Date().toISOString(),
+          category: p.type === 'dj_set' ? 'dj_set' : (p.type === 'lesson' ? 'lezione' : 'concerto'),
+          eventId: p.eventId,
+          receivedAmount: amount,
+          paymentType: 'saldo',
+          paymentMethod: 'contanti',
+          paymentMode: this.resolvePaymentModeForEvent(p.eventId),
+          reimbursableExpenses: 0,
+          taxableBase: amount,
+          ivaPercent: 0,
+          ivaAmount: 0,
+          invoiceTotal: amount,
+          cooperativeManaged: false,
+          cooperativeSettlementAt: null,
+          notes: `Evento ${isRefund ? 'rimborsato' : 'annullato'}: trattenuto ${safePercent}% del compenso`
+        } satisfies ServicePayment);
+        localStorage.setItem('mm_service_payments', JSON.stringify(all));
+      }
+    }
+
+    this.markOverdueEventProcessed(p.eventId);
+    this.dismissOverduePrompt(p.eventId);
+    this.nextOverduePrompt();
   }
 
   overduePaymentAnswered(choice: 'no' | 'acconto' | 'bonifico' | 'contanti'): void {
@@ -1102,7 +1179,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.saveOverdueMonthlyPayment();
       return;
     }
-    const all: ServicePayment[] = JSON.parse(localStorage.getItem('mm_service_payments') || '[]');
+    const all: ServicePayment[] = safeParse<ServicePayment[]>(localStorage.getItem('mm_service_payments'), []);
     const mode = this.resolvePaymentModeForEvent(p.eventId);
     const createdAt = new Date().toISOString();
     const method: ServicePayment['paymentMethod'] = this.overdueMonthlyKind === 'bonifico' ? 'bonifico' : 'contanti';
@@ -1152,7 +1229,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.skipOverduePrompt();
       return;
     }
-    const raw = JSON.parse(localStorage.getItem('mm_band_credits') || '[]');
+    const raw = safeParse<any[]>(localStorage.getItem('mm_band_credits'), []);
     const list = Array.isArray(raw) ? raw : [];
     list.unshift({
       id: crypto.randomUUID(),
@@ -1187,7 +1264,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.buildCalendar();
     }
 
-    const concerts = JSON.parse(localStorage.getItem('mm_concerts') || '[]');
+    const concerts = safeParse<any[]>(localStorage.getItem('mm_concerts'), []);
     if (!Array.isArray(concerts)) return;
     const executionStatus =
       outcome === 'annullato' ? 'annullato'
@@ -1221,14 +1298,14 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private readOverduePromptState(): { date: string; dismissedEventIds: string[] } {
-    const raw = JSON.parse(localStorage.getItem(this.overduePromptStateKey) || '{}');
+    const raw = safeParse<any>(localStorage.getItem(this.overduePromptStateKey), {});
     const date = safeTrim(raw?.date);
     const ids = Array.isArray(raw?.dismissedEventIds) ? raw.dismissedEventIds.map((x: any) => safeTrim(x)).filter(Boolean) : [];
     return { date, dismissedEventIds: ids };
   }
 
   private readOverdueProcessedEventIds(): Set<string> {
-    const raw = JSON.parse(localStorage.getItem(this.overduePromptProcessedKey) || '[]');
+    const raw = safeParse<any[]>(localStorage.getItem(this.overduePromptProcessedKey), []);
     const ids = Array.isArray(raw) ? raw.map((x: any) => safeTrim(x)).filter(Boolean) : [];
     return new Set(ids);
   }
@@ -1271,7 +1348,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private hasAnyMonthlyCreditForBandSince(bandKey: string, sinceDate: string): boolean {
-    const raw = JSON.parse(localStorage.getItem('mm_band_credits') || '[]');
+    const raw = safeParse<any[]>(localStorage.getItem('mm_band_credits'), []);
     const list: BandCreditEntry[] = Array.isArray(raw) ? raw : [];
     const key = this.normalizeBandKey(bandKey);
     if (!key) return false;
@@ -1289,8 +1366,29 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return Math.round((Number(value) || 0) * 100) / 100;
   }
 
+  /** Minuti trascorsi da mezzanotte dell'ora corrente (per capire se una lezione è finita) */
+  private currentMinutesOfDay(): number {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  }
+
+  /** Converte "HH:MM" in minuti da mezzanotte; NaN se non valido */
+  private timeToMinutes(value: string | undefined): number {
+    const m = `${value || ''}`.match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return Number.NaN;
+    return Number(m[1]) * 60 + Number(m[2]);
+  }
+
+  /** Orario di fine lezione in minuti: usa timeEnd, in mancanza usa timeStart */
+  private lessonEndMinutes(e: EventDetail): number {
+    const end = this.timeToMinutes(e.timeEnd);
+    if (Number.isFinite(end)) return end;
+    const start = this.timeToMinutes(e.timeStart);
+    return Number.isFinite(start) ? start : 0;
+  }
+
   private ensureSignedContractsInEvents(events: EventDetail[]): EventDetail[] {
-    const contracts: SignedContractSnapshot[] = JSON.parse(localStorage.getItem('mm_contracts') || '[]');
+    const contracts: SignedContractSnapshot[] = safeParse<SignedContractSnapshot[]>(localStorage.getItem('mm_contracts'), []);
     if (!Array.isArray(contracts) || contracts.length === 0) return events;
     const merged = [...events];
     let changed = false;
@@ -1353,61 +1451,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private async syncSupabaseEvents(): Promise<void> {
-    const profile = JSON.parse(localStorage.getItem('mm_profile_snapshot') || '{}');
+    const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     const musicianId = safeTrim(profile.id || localStorage.getItem('musicianId'));
     if (!musicianId) return;
     try {
       await this.supabase.syncEventsFromLocalStorage(musicianId);
     } catch {}
-  }
-
-  /** Sync manuale rapido: Push eventi locali → Google Calendar (Sola scrittura; nessun import Google→App) */
-  async quickSyncGcal(): Promise<void> {
-    this.gcalQuickMsg = '';
-    if (this.gcalState !== 'connected') {
-      this.gcalQuickMsg = 'Connetti Google Calendar dal Profilo per inviare eventi';
-      return;
-    }
-    try {
-      this.gcalQuickMsg = '⛔ Modalità solo invio: eventi App → Google Calendar…';
-      // ⛔ PUSH-ONLY GLOBALE: runFullSync forza internamente skipImport=true in ogni caso.
-      // Qui preferiamo chiamare direttamente catchUpPushLocalEvents per essere espliciti.
-      this.gcal.catchUpPushLocalEvents();
-      this.gcalQuickMsg = '✅ Push completato! Eventi locali creati/aggiornati su Google Calendar. (Nessun evento Google importato in App.)';
-      // Ricarica eventi dashboard in caso di nuovi googleEventId patchati
-      this._reloadEventsFromStorage();
-    } catch (err) {
-      console.error('Dashboard quickSyncGcal fallito:', err);
-      this.gcalQuickMsg = 'Errore durante invio a Google Calendar (vedi console)';
-    }
-  }
-
-  /** Ricarica le liste eventi (today/upcoming/all + calendario) dopo una sync */
-  private _reloadEventsFromStorage(): void {
-    // La dashboard deve riflettere anche gli eventi passati già locali.
-    const storedEvents: EventDetail[] = readEventsWithBackfill();
-    const withSignedContracts = this.ensureSignedContractsInEvents(storedEvents);
-    const cleanedEvents = this.cleanupDashboardDraftEvents(withSignedContracts);
-    const normalizedImported = this.ensureBandLabelOnConcertEvents(cleanedEvents);
-    const roleScoped = this.filterEventsByRoles(normalizedImported);
-    this.allEvents = [...roleScoped].sort((a, b) => a.date.localeCompare(b.date));
-    const now = this.today;
-    this.todayEvents    = roleScoped.filter(e => e.date === now);
-    this.upcomingEvents = roleScoped
-      .filter(e => e.date > now)
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(0, 5);
-    // Debug distribuzione eventi caricati (DevTools)
-    const tot = roleScoped.length;
-    const passati = roleScoped.filter(e => e.date < now).length;
-    const oggi = this.todayEvents.length;
-    const futuri = roleScoped.filter(e => e.date > now).length;
-    console.info('[Dashboard] eventi caricati dopo reload: ',
-      `totali=${tot} (ruolo:${this.activeQuickCreateKinds.join(',')})`,
-      `passati=${passati} oggi=${oggi} futuri=${futuri}`,
-      `raw=${normalizedImported.length} eventi in storage`);
-    void tot; void passati; void oggi; void futuri;
-    this.buildCalendar();
   }
 
   // ════════════════════════════════════════════════ DETTAGLIO / MODIFICA EVENTO (MODALE)
@@ -1423,8 +1472,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const found = this.allEvents.find(e => e.id === eventId);
     if (!found) return;
 
-    // Chiudo il pannellino del giorno (day-create-panel) per evitare che si veda sotto il modale
+    // Chiudo il pop-up di inserimento (o l'eventuale pannello giorno) per evitare sovrapposizioni
     this.selectedDate = null;
+    this.showCreateEvent = false;
 
     this.selectedEventId = eventId;
     this.selectedEventFull = { ...found };
@@ -1450,6 +1500,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
       grossFee:     found.grossFee ?? 0,
       netFee:       found.netFee ?? 0,
       compensoType: found.compensoType || 'fuori_fattura',
+      paymentStatus: found.paymentStatus || this.defaultPaymentStatus(found.compensoType),
+      receivedAmount: found.receivedAmount ?? 0,
+      invoiceIssuedAt: found.invoiceIssuedAt || '',
+      collectedAt:  found.collectedAt || '',
       status:       found.status || 'pending',
       notes:        found.notes || '',
     });
@@ -1457,12 +1511,30 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.showEventDetail = true;
   }
 
+  // Traccia se il mouse è stato premuto direttamente sul backdrop del modale.
+  // Evita la chiusura del pop-up quando si trascina una selezione di testo fuori dalla finestra.
+  private backdropPressedOnSelf = false;
+
+  onBackdropMouseDown(event: MouseEvent): void {
+    this.backdropPressedOnSelf = event.target === event.currentTarget;
+  }
+
+  /** Chiude il modale dettaglio solo se il click è iniziato sul backdrop */
+  onEventDetailBackdropClick(): void {
+    if (this.backdropPressedOnSelf) this.closeEventDetail();
+  }
+
+  /** Chiude il pop-up nuovo evento solo se il click è iniziato sul backdrop */
+  onCreateBackdropClick(): void {
+    if (this.backdropPressedOnSelf) this.closeCreatePicker();
+  }
+
   closeEventDetail(): void {
     this.showEventDetail = false;
     this.selectedEventId = null;
     this.selectedEventFull = null;
     this.editMode = false;
-    this.detailForm.reset({ type: 'concert', status: 'pending', grossFee: 0, netFee: 0, compensoType: 'fuori_fattura' });
+    this.detailForm.reset({ type: 'concert', status: 'pending', grossFee: 0, netFee: 0, compensoType: 'fuori_fattura', paymentStatus: 'da_incassare', receivedAmount: 0, invoiceIssuedAt: '', collectedAt: '' });
     const bandArr = this.detailForm.get('band') as FormArray;
     while (bandArr.length) { bandArr.removeAt(0); }
   }
@@ -1494,11 +1566,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const all: EventDetail[] = readEventsWithBackfill();
     const idx = all.findIndex(e => e.id === this.selectedEventId);
     if (idx === -1) return;
+    if (!window.confirm('Confermare le modifiche a questo evento?')) return;
 
     const now = new Date().toISOString();
     const updatedBand: BandMember[] = (v.band as BandMember[] || []).filter(m => m && safeTrim(m.name));
+    const existing = all[idx];
+    const isInFattura = (v.compensoType || 'fuori_fattura') === 'in_fattura';
+    const payStatus: PaymentStatus = v.paymentStatus === 'parziale' || v.paymentStatus === 'incassato'
+      ? v.paymentStatus
+      : 'da_incassare';
     all[idx] = {
-      ...all[idx],
+      ...existing,
       title:        v.title ?? '',
       date:         v.date ?? '',
       timeStart:    v.timeStart ?? '',
@@ -1509,6 +1587,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
       grossFee:     Number(v.grossFee || 0),
       netFee:       Number(v.netFee || 0),
       compensoType: v.compensoType || 'fuori_fattura',
+      paymentStatus: payStatus,
+      receivedAmount: Number(v.receivedAmount || 0),
+      // Fattura: se è in fattura mantengo/valorizzo la data di emissione, altrimenti la azzero
+      invoiceIssuedAt: isInFattura
+        ? (v.invoiceIssuedAt || existing.invoiceIssuedAt || v.date || null)
+        : null,
+      // Incasso: valorizzo la data solo quando lo stato è "incassato"
+      collectedAt: payStatus === 'incassato'
+        ? (v.collectedAt || existing.collectedAt || v.date || null)
+        : null,
       status:       v.status || 'pending',
       notes:        v.notes || '',
       band:         updatedBand,
@@ -1530,7 +1618,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Riusa il metodo già esistente che gestisce anche mm_concerts
     const evId = this.selectedEventId;
     this.closeEventDetail();
-    this.deleteEventFromDashboard(evId);
+    this.deleteEventFromDashboard(evId, true);
   }
 
   detailTypeLabel(type: string | undefined): string {
@@ -1548,6 +1636,66 @@ export class DashboardComponent implements OnInit, OnDestroy {
   detailCompensoLabel(ct: string | undefined): string {
     if (!ct) return '';
     return ct === 'fuori_fattura' ? '💵 Fuori fattura' : '🧾 In fattura';
+  }
+
+  /** Stato incasso di default: parte SEMPRE "da incassare".
+   *  Il compenso non risulta incassato finché l'evento non si è svolto
+   *  (verrà confermato dal pop-up post-evento). */
+  private defaultPaymentStatus(_ct: string | undefined): PaymentStatus {
+    return 'da_incassare';
+  }
+
+  /** Etichetta leggibile dello stato incasso compenso */
+  paymentStatusLabel(ps: string | undefined): string {
+    if (ps === 'incassato') return 'Incassato';
+    if (ps === 'parziale') return 'Parziale';
+    return 'Da incassare';
+  }
+
+  /** Classe CSS del badge stato incasso */
+  paymentStatusClass(ps: string | undefined): string {
+    if (ps === 'incassato') return 'ps-incassato';
+    if (ps === 'parziale') return 'ps-parziale';
+    return 'ps-da-incassare';
+  }
+
+  /** Icona Tabler dello stato incasso */
+  paymentStatusIcon(ps: string | undefined): string {
+    if (ps === 'incassato') return 'ti-circle-check';
+    if (ps === 'parziale') return 'ti-hourglass-high';
+    return 'ti-clock-hour-4';
+  }
+
+  /** Al cambio del tipo compenso nel pop-up di creazione allineo lo stato incasso */
+  onDraftCompensoTypeChange(): void {
+    this.draft.paymentStatus = this.defaultPaymentStatus(this.draft.compensoType);
+    if (this.draft.paymentStatus === 'incassato' && !this.draft.receivedAmount) {
+      this.draft.receivedAmount = Number(this.draft.netFee || this.draft.grossFee || 0);
+    }
+  }
+
+  /** Al cambio del tipo compenso in modale dettaglio allineo lo stato incasso */
+  onDetailCompensoTypeChange(): void {
+    const ct = this.detailForm.get('compensoType')?.value;
+    this.detailForm.get('paymentStatus')?.setValue(this.defaultPaymentStatus(ct));
+  }
+
+  /** Acconto nel pop-up di creazione: 0 → da incassare, >= lordo → incassato, altrimenti parziale */
+  onDraftAccontoChange(): void {
+    const received = Number(this.draft.receivedAmount || 0);
+    const gross = Number(this.draft.grossFee || 0);
+    if (received <= 0) { this.draft.paymentStatus = 'da_incassare'; }
+    else if (gross > 0 && received >= gross) { this.draft.paymentStatus = 'incassato'; }
+    else { this.draft.paymentStatus = 'parziale'; }
+  }
+
+  /** Acconto nel modale dettaglio: allinea automaticamente lo stato incasso */
+  onDetailAccontoChange(): void {
+    const received = Number(this.detailForm.get('receivedAmount')?.value || 0);
+    const gross = Number(this.detailForm.get('grossFee')?.value || 0);
+    if (received <= 0) { this.detailForm.get('paymentStatus')?.setValue('da_incassare'); }
+    else if (gross > 0 && received >= gross) { this.detailForm.get('paymentStatus')?.setValue('incassato'); }
+    else { this.detailForm.get('paymentStatus')?.setValue('parziale'); }
   }
 
   detailFormatDate(dateStr: string | undefined): string {

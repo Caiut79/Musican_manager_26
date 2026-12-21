@@ -27,17 +27,20 @@
 
   <!-- Nav -->
   <nav class="sidebar-nav" aria-label="Navigazione">
-    <a
-      *ngFor="let item of navItems"
-      [routerLink]="item.route"
-      routerLinkActive="active"
-      class="nav-item"
-      [title]="item.label"
-      (click)="sidebarClose.emit()">
-      <i class="nav-icon ti {{ item.icon }}"></i>
-      <span class="nav-label">{{ item.label }}</span>
-      <span class="nav-badge" *ngIf="badgeCounts[item.route] > 0">{{ badgeCounts[item.route] }}</span>
-    </a>
+    <div class="nav-group" *ngFor="let group of navGroups; trackBy: trackByGroup">
+      <p class="nav-group-label">{{ group.label }}</p>
+      <a
+        *ngFor="let item of group.items; trackBy: trackByRoute"
+        [routerLink]="item.route"
+        routerLinkActive="active"
+        class="nav-item"
+        [title]="item.label"
+        (click)="sidebarClose.emit()">
+        <i class="nav-icon ti {{ item.icon }}"></i>
+        <span class="nav-label">{{ item.label }}</span>
+        <span class="nav-badge" *ngIf="badgeCounts[item.route] > 0">{{ badgeCounts[item.route] }}</span>
+      </a>
+    </div>
   </nav>
 
   <!-- Theme switcher -->

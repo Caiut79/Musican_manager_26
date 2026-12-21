@@ -1,4 +1,6 @@
-import { Component, ViewChild, ElementRef } from '@angular/core';
+import { Component, ViewChild, ElementRef, OnDestroy } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
+import { GoogleIntegrationComponent } from '../../shared/google-integration/google-integration.component';
 import { FormBuilder, Validators } from '@angular/forms';
 import { SupabaseService } from '../../core/supabase.service';
 import { IdentityContextService } from '../../core/identity-context.service';
@@ -46,17 +48,19 @@ type RoleSimulation = {
 
 @Component({
   selector: 'app-musician-form',
+  standalone: true,
+  imports: [SharedModule, GoogleIntegrationComponent],
   templateUrl: './musician-form.component.html',
   styleUrls: ['./musician-form.component.scss']
 })
-export class MusicianFormComponent {
+export class MusicianFormComponent implements OnDestroy {
   instruments = INSTRUMENTS;
   levels      = LEVELS;
   styles      = STYLES;
   enpalsCategories = ENPALS_CATEGORIES;
 
-  // Sequenza step: 1 Anagrafica → 2 Profilo musicale → 3 Social → 4 ENPALS → 5 Google Calendar → 6 Colori agenda
-  steps = ['Anagrafica', 'Profilo musicale', 'Social', 'ENPALS & Fiscale', 'Google Calendar', 'Colori agenda'];
+  // Sequenza step: 1 Anagrafica → 2 Profilo musicale → 3 Social → 4 ENPALS → 5 Manutenzione dati → 6 Colori agenda
+  steps = ['Anagrafica', 'Profilo musicale', 'Social', 'ENPALS & Fiscale', 'Manutenzione dati', 'Colori agenda'];
   currentStep = 0;
   submitting  = false;
   resultCode: string | null = null;
@@ -1006,5 +1010,16 @@ export class MusicianFormComponent {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Cleanup: annulla i timer di debounce della ricerca indirizzi e le richieste
+   * fetch ancora in corso, per evitare aggiornamenti su un componente distrutto.
+   */
+  ngOnDestroy(): void {
+    Object.values(this.addressSearchTimers).forEach(timer => { if (timer) clearTimeout(timer); });
+    this.addressSearchTimers = {};
+    Object.values(this.addressSearchAborters).forEach(controller => controller?.abort());
+    this.addressSearchAborters = {};
   }
 }

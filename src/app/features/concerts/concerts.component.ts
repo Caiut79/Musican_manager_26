@@ -1,10 +1,11 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { FormArray, FormBuilder, Validators } from '@angular/forms';
 import { EventDetail } from '../../models/event-detail';
 import { SupabaseService } from '../../core/supabase.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { formatItalianAddressLabel, italianAddressTypeScore } from '../../core/italian-geo';
-import { readEventsWithBackfill, persistEventsWithSync, resolveSyncStartDateCutoff, applySyncStartDateFilter, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill, persistEventsWithSync } from '../../core/local-storage.service';
 
 // Helper per parsing JSON sicuro da localStorage
 function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
@@ -110,6 +111,8 @@ type ImportCol =
 
 @Component({
   selector: 'app-concerts',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './concerts.component.html',
   styleUrls: ['./concerts.component.scss']
 })
@@ -196,8 +199,7 @@ export class ConcertsComponent implements OnInit, OnDestroy {
       this.concerts = this.reconcileConcertsWithAgenda(this.concerts);
       this.concerts = this.applyBandPaymentProfile(this.concerts);
       this.concerts = this.applyAverageFeeFromContacts(this.concerts);
-      // --- FILTRO CUTOFF DATA INIZIO SINCRO: mostro solo concerti >= data filtro ---
-      this.concerts = applySyncStartDateFilter(this.concerts);
+      // Niente cutoff di sincronizzazione: i concerti restano allineati a Eventi/Agenda/Dashboard
       this.persistConcerts();
       this.rebuildMonthlyCreditAllocations();
       this.filterExecutionStatus = 'da_fare';
@@ -1143,10 +1145,10 @@ export class ConcertsComponent implements OnInit, OnDestroy {
     const rawContext = localStorage.getItem('mm_concert_expense_context');
     if (!rawContext) return;
     const rawResult = localStorage.getItem('mm_concert_expense_result');
-    const context = JSON.parse(rawContext || '{}');
+    const context = safeParse<any>(rawContext, {});
     const contextConcertId = `${context?.concertId || ''}`.trim();
     if (contextConcertId && rawResult) {
-      const result = JSON.parse(rawResult || '{}');
+      const result = safeParse<any>(rawResult, {});
       const totalExpense = Number(result?.totalExpense || 0);
       if (Number.isFinite(totalExpense) && totalExpense >= 0) {
         const idx = this.concerts.findIndex(c => c.id === contextConcertId);
@@ -1201,7 +1203,7 @@ export class ConcertsComponent implements OnInit, OnDestroy {
     bands.forEach((name: any) => this.bandsArray.push(this.fb.control(`${name || ''}`)));
     musicians.forEach((name: any) => this.musiciansArray.push(this.fb.control(`${name || ''}`)));
     if (!rawResult) return;
-    const result = JSON.parse(rawResult || '{}');
+    const result = safeParse<any>(rawResult, {});
     const totalExpense = Number(result?.totalExpense || 0);
     if (Number.isFinite(totalExpense) && totalExpense > 0) {
       this.form.patchValue({ reimbursement: totalExpense });
@@ -1732,7 +1734,7 @@ export class ConcertsComponent implements OnInit, OnDestroy {
   }
 
   private mergeConcertsFromAgenda(current: ConcertRecord[]): ConcertRecord[] {
-    const events: EventDetail[] = readEventsForDisplay();
+    const events: EventDetail[] = readEventsWithBackfill();
     const concertsFromEvents = events.filter(e => e.type === 'concert');
     const byId = new Map(current.map(c => [c.id, c]));
     concertsFromEvents.forEach(event => {
@@ -1790,7 +1792,7 @@ export class ConcertsComponent implements OnInit, OnDestroy {
 
   private reconcileConcertsWithAgenda(current: ConcertRecord[]): ConcertRecord[] {
     const agendaConcertIds = new Set(
-      readEventsForDisplay()
+      readEventsWithBackfill()
         .filter(event => event.type === 'concert')
         .map(event => `${event.id || ''}`.trim())
         .filter(Boolean)

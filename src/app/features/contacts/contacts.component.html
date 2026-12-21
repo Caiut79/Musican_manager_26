@@ -32,7 +32,7 @@
 
 <section class="card" *ngIf="showCreateForm">
   <div class="form-head">
-    <h2>Nuovo contatto</h2>
+    <h2>{{ isEditing ? 'Modifica contatto' : 'Nuovo contatto' }}</h2>
     <button type="button" class="btn-outline" (click)="closeNewContactForm()">Chiudi</button>
   </div>
   <div class="form-grid">
@@ -153,7 +153,8 @@
     </label>
   </div>
   <div class="actions">
-    <button type="button" class="btn-primary" (click)="saveContact()">Salva contatto</button>
+    <button type="button" class="btn-primary" (click)="saveContact()">{{ isEditing ? 'Salva modifiche' : 'Salva contatto' }}</button>
+    <button type="button" class="btn-outline" *ngIf="isEditing" (click)="closeNewContactForm()">Annulla</button>
     <span class="ok" *ngIf="saved">Contatto salvato</span>
     <span class="err" *ngIf="formError">{{ formError }}</span>
   </div>
@@ -161,6 +162,9 @@
 
 <section class="card">
   <h2>Contatti salvati ({{ filteredContacts.length }})</h2>
+  <p class="g-hint archived-note" *ngIf="deletedContactsCount > 0">
+    {{ deletedContactsCount }} contatt{{ deletedContactsCount === 1 ? 'o' : 'i' }} eliminat{{ deletedContactsCount === 1 ? 'o' : 'i' }} mantenut{{ deletedContactsCount === 1 ? 'o' : 'i' }} per la reportistica.
+  </p>
   <div class="list">
     <div class="item" *ngFor="let c of filteredContacts; trackBy: trackByIdFn">
       <div>
@@ -193,9 +197,48 @@
         <button type="button" class="btn-outline" *ngIf="canShowParentConsent(c)" (click)="copyConsentLink(c.id)">
           {{ copiedConsentId === c.id ? 'Link copiato' : 'Copia link consenso' }}
         </button>
-        <button type="button" class="btn-remove" (click)="removeContact(c.id)">Rimuovi</button>
+        <button type="button" class="btn-outline" (click)="editContact(c)">Modifica</button>
+        <button type="button" class="btn-remove" (click)="requestRemove(c)">Rimuovi</button>
       </div>
     </div>
     <div class="empty" *ngIf="!filteredContacts.length">Nessun contatto in rubrica</div>
   </div>
 </section>
+
+<!-- Modale di conferma rimozione / eliminazione definitiva -->
+<div class="modal-backdrop" *ngIf="confirmState.open" (click)="closeConfirmModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Conferma rimozione contatto" (click)="$event.stopPropagation()">
+    <ng-container *ngIf="confirmState.step === 'confirm'">
+      <h3>Rimuovere contatto</h3>
+      <p>
+        Vuoi rimuovere <strong>{{ confirmState.contact?.displayName }}</strong> dalla rubrica?
+        <ng-container *ngIf="confirmState.linked.total === 0">L'operazione non può essere annullata.</ng-container>
+      </p>
+      <p class="modal-warning" *ngIf="confirmState.linked.total > 0">
+        Questo contatto ha attività collegate:
+        <ng-container *ngIf="confirmState.linked.concerts > 0">{{ confirmState.linked.concerts }} concert{{ confirmState.linked.concerts === 1 ? 'o' : 'i' }}</ng-container>
+        <ng-container *ngIf="confirmState.linked.concerts > 0 && confirmState.linked.lessons > 0"> e </ng-container>
+        <ng-container *ngIf="confirmState.linked.lessons > 0">{{ confirmState.linked.lessons }} lezion{{ confirmState.linked.lessons === 1 ? 'e' : 'i' }}</ng-container>.
+        Proseguendo potrai decidere se eliminarlo definitivamente.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn-outline" (click)="closeConfirmModal()">Annulla</button>
+        <button type="button" class="btn-remove" (click)="proceedRemove()">
+          {{ confirmState.linked.total > 0 ? 'Continua' : 'Rimuovi' }}
+        </button>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="confirmState.step === 'definitive'">
+      <h3>Eliminazione definitiva</h3>
+      <p>
+        Vuoi cancellare definitivamente <strong>{{ confirmState.contact?.displayName }}</strong>?
+        Nella reportistica risulterà come <strong>contatto eliminato</strong>.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn-outline" (click)="closeConfirmModal()">Annulla</button>
+        <button type="button" class="btn-danger" (click)="confirmDefinitiveRemove()">Elimina definitivamente</button>
+      </div>
+    </ng-container>
+  </div>
+</div>

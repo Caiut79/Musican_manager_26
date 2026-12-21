@@ -256,8 +256,12 @@
               class="itinerary-btn"
               *ngFor="let itinerary of itineraryOptions"
               [class.active]="selectedItineraryId === itinerary.id"
+              [attr.data-category]="itinerary.category"
               (click)="selectItinerary(itinerary.id)">
-              <span class="itinerary-title">{{ itinerary.label }}</span>
+              <span class="itinerary-head">
+                <span class="itinerary-icon"><i class="ti" [ngClass]="itineraryCategoryIcon(itinerary.category)"></i></span>
+                <span class="itinerary-title">{{ itinerary.label }}</span>
+              </span>
               <span class="itinerary-meta">{{ itinerary.distanceKm }} km • {{ durationLabel(itinerary.durationMin) }}</span>
               <span class="itinerary-meta" *ngIf="itinerary.tollOneWay !== null">Pedaggio A/R {{ itinerary.tollRoundTrip | currency:'EUR':'symbol':'1.2-2' }}</span>
               <span class="itinerary-meta" *ngIf="itinerary.tollOneWay === null">Pedaggio non disponibile</span>
@@ -343,7 +347,7 @@
 </div>
 
 <div class="pedaggi-modal-backdrop" *ngIf="showPedaggiPopup" (click)="closePedaggiPopup()"></div>
-<section class="pedaggi-modal" *ngIf="showPedaggiPopup" role="dialog" aria-modal="true">
+<section class="pedaggi-modal" *ngIf="showPedaggiPopup" role="dialog" aria-modal="true" aria-label="Calcolo pedaggi">
   <div class="pedaggi-modal-header">
     <h3>Calcolo pedaggi</h3>
     <button type="button" class="btn-remove" (click)="closePedaggiPopup()">✕</button>
@@ -382,10 +386,10 @@
 </section>
 
 <!-- Saved expenses -->
-<section class="card" *ngIf="expenses.length > 0">
+<section class="card" *ngIf="activeExpenses.length > 0">
   <h2>Spese salvate</h2>
   <div class="expenses-list">
-    <div class="expense-row" *ngFor="let ex of expenses">
+    <div class="expense-row" *ngFor="let ex of activeExpenses">
       <div class="expense-route">
         <span class="route-from">📍 {{ formatExpenseAddress(ex.origin) }}</span>
         <span class="route-arrow">→</span>
@@ -407,7 +411,7 @@
           <i class="ti ti-link"></i>
           <span>Assegna</span>
         </button>
-        <button type="button" class="btn-remove" (click)="deleteExpense(ex.id)" title="Elimina" aria-label="Elimina spesa">
+        <button type="button" class="btn-remove" (click)="requestDeleteExpense(ex)" title="Elimina" aria-label="Elimina spesa">
           <i class="ti ti-trash"></i>
         </button>
       </div>
@@ -416,7 +420,7 @@
 </section>
 
 <div class="pedaggi-modal-backdrop" *ngIf="showAssignEventModal" (click)="closeAssignEventModal()"></div>
-<section class="pedaggi-modal assign-modal" *ngIf="showAssignEventModal" role="dialog" aria-modal="true">
+<section class="pedaggi-modal assign-modal" *ngIf="showAssignEventModal" role="dialog" aria-modal="true" aria-label="Assegna spesa a evento">
   <div class="pedaggi-modal-header">
     <h3>Assegna spesa a evento</h3>
     <button type="button" class="btn-remove" (click)="closeAssignEventModal()">✕</button>
@@ -449,3 +453,14 @@
     </div>
   </div>
 </section>
+
+<!-- Conferma eliminazione spesa (soft delete per la reportistica) -->
+<app-confirm-dialog
+  [open]="deleteConfirm.open"
+  title="Eliminare spesa"
+  [message]="'Vuoi eliminare la spesa<br><strong>' + deleteConfirm.label + '</strong>?'"
+  hint="La spesa verrà rimossa dalle viste attive e dai report."
+  confirmLabel="Elimina"
+  (confirmed)="confirmDeleteExpense()"
+  (cancelled)="cancelDeleteExpense()">
+</app-confirm-dialog>

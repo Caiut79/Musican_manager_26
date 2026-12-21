@@ -43,7 +43,14 @@ export class AppComponent implements OnInit, OnDestroy {
     this.subs.push(
       this.notificationService.unreadCount$.subscribe(count => {
         this.unreadNotifications = count;
-        this.sidebarBadges = { '/communication': count };
+        this.sidebarBadges = { ...this.sidebarBadges, '/communication': count };
+      })
+    );
+
+    // Badge sulla sezione Contabilità: numero di servizi con incasso in attesa
+    this.subs.push(
+      this.notificationService.accountingBadge$.subscribe(count => {
+        this.sidebarBadges = { ...this.sidebarBadges, '/accounting': count };
       })
     );
 
@@ -113,10 +120,15 @@ export class AppComponent implements OnInit, OnDestroy {
 
   isPublicRoute(): boolean {
     return this.router.url.startsWith('/register')
+      || this.router.url.startsWith('/p/')
       || this.router.url.startsWith('/book/')
+      || this.router.url.startsWith('/calendar/')
       || this.router.url.startsWith('/confirm/')
       || this.router.url.startsWith('/school/')
-      || this.router.url.startsWith('/privacy-consent/');
+      || this.router.url.startsWith('/privacy-consent/')
+      // La pagina di firma del contratto è pubblica: il cliente non deve
+      // vedere la sidebar e il resto del gestionale privato del musicista.
+      || this.router.url.startsWith('/contract/');
   }
 
   // ─── Toast ────────────────────────────────────────────────────────────────
@@ -132,7 +144,15 @@ export class AppComponent implements OnInit, OnDestroy {
 
   onToastClick(toast: AppNotification): void {
     this.dismissToast(toast.id);
-    this.router.navigate(['/communication']);
+    const data = (toast.data || {}) as Record<string, unknown>;
+    const route = `${data['route'] || '/communication'}`;
+    const eventId = `${data['eventId'] || ''}`;
+    // Le notifiche di bilancio aprono direttamente la sezione incassi (anche sull'evento specifico)
+    if (route === '/accounting' && eventId) {
+      void this.router.navigate(['/accounting'], { queryParams: { eventId } });
+      return;
+    }
+    void this.router.navigate([route]);
   }
 
   openNotifications(): void {
@@ -162,7 +182,7 @@ export class AppComponent implements OnInit, OnDestroy {
     });
     n.onclick = () => {
       window.focus();
-      this.router.navigate(['/communication']);
+      this.onToastClick(notif);
       n.close();
     };
   }

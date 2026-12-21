@@ -25,13 +25,12 @@
   top: 0; left: 0;
   height: 100vh;
   width: 240px;
-  background:
-    linear-gradient(180deg, rgba(18, 24, 48, 0.9) 0%, rgba(39, 24, 87, 0.96) 34%, rgba(30, 27, 75, 0.98) 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: #111827;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
   flex-direction: column;
   z-index: 200;
-  box-shadow: 20px 0 44px rgba(15, 23, 42, 0.18);
+  box-shadow: 12px 0 32px rgba(15, 23, 42, 0.14);
   transition: width 0.28s cubic-bezier(0.2, 0, 0, 1),
               transform 0.28s cubic-bezier(0.2, 0, 0, 1),
               box-shadow 0.28s ease;
@@ -53,9 +52,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: 180px;
-  background:
-    radial-gradient(circle at top center, rgba(96, 165, 250, 0.22), transparent 44%),
-    radial-gradient(circle at 20% 20%, rgba(196, 181, 253, 0.18), transparent 36%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent);
   pointer-events: none;
 }
 
@@ -65,7 +62,9 @@
 .sidebar.collapsed {
   width: 64px;
 
-  /* Nascondi testi */
+  /* I testi vengono nascosti con opacity ma SENZA rimuoverli dal layout:
+     le righe conservano la stessa altezza, così l'espansione in hover
+     non fa più "scavallare" verticalmente le voci del menu. */
   .brand-name,
   .nav-label,
   .theme-lbl {
@@ -76,15 +75,22 @@
     flex: 0 0 0;
   }
 
-  /* Centra le icone */
-  .nav-item { justify-content: center; padding: 10px 0; gap: 0; }
+  /* Centra le icone agendo SOLO sul padding orizzontale (altezza invariata) */
+  .nav-item { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
   .sidebar-header { justify-content: center; }
-  .sidebar-status { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin: 0 8px; overflow: hidden; }
-  .brand-stack { flex-direction: column; gap: 6px; }
+  .brand-stack { gap: 0; }
   .brand-logo { width: 30px; height: 30px; }
-  .brand-mm { display: block; }
-  .theme-row { align-items: stretch; flex-direction: column; gap: 2px; padding: 4px 8px 10px; }
-  .theme-btn { padding: 10px 0; width: auto; justify-content: center; gap: 0; }
+
+  /* La status bar resta in flow con la STESSA altezza: in rail mostra solo il pallino */
+  .sidebar-status { justify-content: center; gap: 0; padding: 10px; }
+  .status-text { width: 0; min-width: 0; opacity: 0; }
+
+  /* Le etichette di gruppo mantengono il loro spazio: nessun reflow all'apertura */
+  .nav-group-label { opacity: 0; }
+
+  /* Selettore tema: le icone si centrano agendo solo sul padding orizzontale
+     (l'altezza resta identica allo stato espanso → nessun salto in basso) */
+  .theme-btn { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
   .logout-btn { padding: 10px 0; gap: 0; }
 
   /* ── HOVER EXPAND (desktop & tablet con mouse) ── */
@@ -104,14 +110,14 @@
         transition-delay: 0.06s;
       }
 
-      .nav-item  { justify-content: flex-start; padding: 10px 12px; gap: 12px; }
+      /* Si allarga solo in orizzontale: le voci restano incollate alla stessa Y */
+      .nav-item  { justify-content: flex-start; padding-left: 12px; padding-right: 12px; gap: 12px; }
       .sidebar-header { justify-content: flex-start; }
-      .sidebar-status { opacity: 1; max-height: 48px; padding: 10px 12px; margin: 0 10px 4px; }
-      .brand-stack { flex-direction: row; gap: 10px; }
-      .brand-mm { display: none; }
-      .theme-row { flex-direction: row; padding: 10px 10px; justify-content: flex-start; gap: 4px; }
-      .theme-row { flex-direction: row; padding: 10px 8px 14px; justify-content: flex-start; gap: 6px; }
-      .theme-btn { padding: 6px 6px; width: auto; justify-content: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+      .sidebar-status { justify-content: flex-start; gap: 9px; padding: 10px 12px; }
+      .status-text { width: auto; opacity: 1; }
+      .nav-group-label { opacity: 1; }
+      .brand-stack { gap: 10px; }
+      .theme-btn { justify-content: flex-start; padding-left: 12px; padding-right: 12px; gap: 10px; }
       .logout-btn { padding: 10px 12px; gap: 8px; }
     }
   }
@@ -134,9 +140,10 @@
         opacity: 1 !important;
         pointer-events: auto !important;
       }
-      .nav-item  { justify-content: flex-start !important; padding: 10px 12px !important; }
-      .theme-row { flex-direction: row !important; }
-      .theme-btn { width: auto !important; }
+      .nav-item  { justify-content: flex-start !important; padding: 11px 12px !important; }
+      .theme-btn { justify-content: flex-start !important; padding-left: 12px !important; padding-right: 12px !important; gap: 10px !important; }
+      .sidebar-status { justify-content: flex-start; gap: 9px; padding: 10px 12px; }
+      .status-text { width: auto; opacity: 1; }
     }
   }
 
@@ -318,7 +325,9 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.86);
   font-size: 12px;
-  transition: opacity 0.18s ease, max-height 0.22s ease, padding 0.22s ease, margin 0.22s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 0.18s ease;
 }
 
 .status-dot {
@@ -326,12 +335,15 @@
   height: 9px;
   border-radius: 999px;
   background: #34d399;
-  box-shadow: 0 0 0 6px rgba(52, 211, 153, 0.14);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16);
   flex-shrink: 0;
 }
 
 .status-text {
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 0.18s ease;
 }
 
 /* ════════════════════════════════════════
@@ -345,16 +357,74 @@
   gap: 4px;
   overflow-y: auto;
   overflow-x: hidden;
+
+  /* Scrollbar sottile e discreta */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+  }
+}
+
+/* ── Gruppi di navigazione (Panoramica / Lavoro / Denaro / Archivio / Account) ── */
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  & + .nav-group { margin-top: 8px; }
+}
+
+.nav-group-label {
+  margin: 6px 10px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 0.18s ease;
+}
+
+/* Le etichette di gruppo diventano invisibili in modalità compressa
+   mantenendo però il loro spazio (nessun reflow all'espansione). */
+.sidebar.collapsed .nav-group-label {
+  opacity: 0;
+}
+
+/* … e riappaiono all'espansione su hover (desktop/tablet) … */
+@media (hover: hover) and (min-width: 768px) {
+  .sidebar.collapsed:hover .nav-group-label {
+    opacity: 1;
+  }
+}
+
+/* … e sono sempre visibili quando il menu mobile è aperto. */
+@media (max-width: 767px) {
+  .sidebar.mobile-open .nav-group-label {
+    opacity: 1 !important;
+  }
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 11px 12px;
   border-radius: 14px;
   text-decoration: none;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.7);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
@@ -362,18 +432,36 @@
   border: 1px solid transparent;
   transition: background 0.15s ease, color 0.15s ease, padding 0.22s ease, justify-content 0.22s ease, border-color 0.15s ease, transform 0.15s ease;
 
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%) scaleY(0);
+    width: 3px;
+    height: 60%;
+    border-radius: 0 3px 3px 0;
+    background: var(--clr-primary);
+    opacity: 0;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+
   &:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.09);
     border-color: rgba(255, 255, 255, 0.08);
     color: #fff;
     transform: translateX(1px);
   }
 
   &.active {
-    background: linear-gradient(90deg, rgba(124,58,237,0.42) 0%, rgba(59,130,246,0.24) 100%);
+    background: rgba(124, 58, 237, 0.18);
     color: #fff;
-    border-color: rgba(196,181,253,0.3);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 20px rgba(15, 23, 42, 0.18);
+    border-color: rgba(124, 58, 237, 0.32);
+
+    &::before {
+      transform: translateY(-50%) scaleY(1);
+      opacity: 1;
+    }
   }
 }
 
@@ -396,7 +484,7 @@
 }
 
 .nav-badge {
-  background: linear-gradient(180deg, #fb7185 0%, #ef4444 100%);
+  background: #ef4444;
   color: #fff;
   font-size: 10px;
   font-weight: 800;
@@ -409,12 +497,6 @@
   justify-content: center;
   line-height: 1;
   flex-shrink: 0;
-  animation: badgePulse 1.5s ease-in-out infinite;
-}
-
-@keyframes badgePulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.15); }
 }
 
 /* ════════════════════════════════════════
@@ -422,12 +504,11 @@
 ════════════════════════════════════════ */
 .theme-row {
   display: flex;
-  flex-direction: row;
-  gap: 6px;
-  padding: 10px 8px 14px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 8px 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
-  transition: all 0.22s ease;
 }
 
 .sidebar-footer {
@@ -468,20 +549,19 @@
 .theme-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 6px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  width: 100%;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.03);
   color: rgba(255, 255, 255, 0.6);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
   font-family: inherit;
   white-space: nowrap;
-  flex: 1 1 0;
-  min-width: 0;
-  justify-content: center;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 
   i { font-size: 16px; flex-shrink: 0; width: 18px; display: inline-flex; align-items: center; justify-content: center; }
 
@@ -492,10 +572,9 @@
   }
 
   &.active {
-    background: rgba(124, 58, 237, 0.35);
-    border-color: rgba(196, 181, 253, 0.5);
-    color: #e9d5ff;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    background: var(--clr-primary);
+    border-color: var(--clr-primary);
+    color: #fff;
   }
 }
 
@@ -512,7 +591,7 @@
   }
 }
 
-.theme-lbl { font-size: 11px; font-weight: 600; letter-spacing: 0.01em; }
+.theme-lbl { font-size: 12px; font-weight: 600; letter-spacing: 0.01em; }
 
 .visually-hidden {
   position: absolute;

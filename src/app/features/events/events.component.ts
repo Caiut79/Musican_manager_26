@@ -1,10 +1,21 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { FormBuilder, FormGroup, Validators, FormArray } from '@angular/forms';
 import { EventDetail, BandMember } from '../../models/event-detail';
-import { readEventsWithBackfill, persistEventsWithSync, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill, persistEventsWithSync } from '../../core/local-storage.service';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+
+// Helper per parsing JSON sicuro da localStorage
+function safeParse<T = any>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try { return JSON.parse(raw) as T; }
+  catch { return fallback; }
+}
 
 @Component({
   selector: 'app-events',
+  standalone: true,
+  imports: [SharedModule, ConfirmDialogComponent],
   templateUrl: './events.component.html',
   styleUrls: ['./events.component.scss']
 })
@@ -42,7 +53,8 @@ export class EventsComponent implements OnInit {
   }
 
   private loadEvents() {
-    this.events = readEventsForDisplay();
+    // Legge TUTTI gli eventi (nessun cutoff) per restare allineato a Dashboard/Agenda/Contabilità
+    this.events = readEventsWithBackfill();
   }
 
   private initForm() {
@@ -109,14 +121,45 @@ export class EventsComponent implements OnInit {
     this.showForm = false;
   }
 
-  deleteEvent(id: string) {
-    this.events = this.events.filter(e => e.id !== id);
-    const concerts = JSON.parse(localStorage.getItem('mm_concerts') || '[]');
-    if (Array.isArray(concerts)) {
-      const nextConcerts = concerts.filter((concert: any) => `${concert?.id || ''}` !== `${id || ''}`);
-      localStorage.setItem('mm_concerts', JSON.stringify(nextConcerts));
+  // Stato della modale di conferma eliminazione evento
+  deleteConfirm = { open: false, id: '', label: '' };
+
+  // Apre la conferma prima di eliminare l'evento
+  requestDeleteEvent(event: EventDetail): void {
+    this.deleteConfirm = { open: true, id: event.id, label: event.title || 'questo evento' };
+  }
+
+  cancelDeleteEvent(): void {
+    this.deleteConfirm = { open: false, id: '', label: '' };
+  }
+
+  // Conferma: l'evento sparisce dall'agenda ma i record collegati
+  // (concerto/lezione) restano in reportistica marcati come eliminati
+  confirmDeleteEvent(): void {
+    const id = this.deleteConfirm.id;
+    if (!id) {
+      this.cancelDeleteEvent();
+      return;
     }
+    this.markLinkedRecordsDeleted(id);
+    this.events = this.events.filter(e => e.id !== id);
     this.saveEvents();
+    this.cancelDeleteEvent();
+  }
+
+  // Soft delete dei record collegati (mm_concerts / mm_teaching_sessions)
+  private markLinkedRecordsDeleted(eventId: string): void {
+    const stamp = new Date().toISOString();
+    const concerts = safeParse<any[]>(localStorage.getItem('mm_concerts'), []);
+    if (Array.isArray(concerts) && concerts.some(c => `${c?.id || ''}` === eventId)) {
+      const next = concerts.map(c => `${c?.id || ''}` === eventId ? { ...c, deletedAt: stamp } : c);
+      localStorage.setItem('mm_concerts', JSON.stringify(next));
+    }
+    const sessions = safeParse<any[]>(localStorage.getItem('mm_teaching_sessions'), []);
+    if (Array.isArray(sessions) && sessions.some(s => `${s?.id || ''}` === eventId)) {
+      const next = sessions.map(s => `${s?.id || ''}` === eventId ? { ...s, deletedAt: stamp } : s);
+      localStorage.setItem('mm_teaching_sessions', JSON.stringify(next));
+    }
   }
 
   private saveEvents() {

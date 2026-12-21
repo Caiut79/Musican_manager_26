@@ -1,0 +1,48 @@
+<div class="public-cal-wrap">
+  <div class="public-cal-card">
+    <header class="public-cal-header">
+      <span class="cal-kicker">Calendario condiviso</span>
+      <h1>Disponibilità di <strong>{{ musicianName }}</strong></h1>
+      <p class="cal-subtitle">
+        Le date qui sotto sono già confermate. Se ti interessa una serata,
+        invia la tua richiesta con il pulsante in basso.
+      </p>
+    </header>
+
+    <div class="cal-empty" *ngIf="totalEvents === 0">
+      <div class="empty-icon">🗓️</div>
+      <p>Nessuna data confermata al momento.</p>
+      <p class="empty-hint">Torna a controllare più avanti oppure invia comunque la tua richiesta.</p>
+    </div>
+
+    <div class="cal-months" *ngIf="totalEvents > 0">
+      <section class="cal-month" *ngFor="let group of monthGroups">
+        <h2 class="cal-month-title">{{ group.label }}</h2>
+        <ul class="cal-events">
+          <li class="cal-event" *ngFor="let ev of group.events">
+            <div class="cal-event-date">
+              <span class="cal-event-weekday">{{ ev.dayLabel }}</span>
+            </div>
+            <div class="cal-event-body">
+              <div class="cal-event-top">
+                <span class="cal-event-title">{{ ev.title }}</span>
+                <span class="cal-event-type" [ngClass]="'type-' + ev.typeKey">{{ ev.typeLabel }}</span>
+              </div>
+              <div class="cal-event-meta">
+                <span class="cal-meta-item" *ngIf="ev.timeLabel">🕐 {{ ev.timeLabel }}</span>
+                <span class="cal-meta-item" *ngIf="ev.venue">📍 {{ ev.venue }}</span>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <footer class="cal-footer">
+      <a class="cal-cta" [routerLink]="['/book', musicianSlug]">
+        Richiedi il musicista
+      </a>
+      <p class="cal-foot-note">Ti risponderò il prima possibile.</p>
+    </footer>
+  </div>
+</div>

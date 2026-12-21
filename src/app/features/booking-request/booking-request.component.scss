@@ -12,7 +12,7 @@
 .booking-card {
   width: 100%; max-width: 640px;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 18px; box-shadow: 0 20px 60px rgba(124,58,237,0.12);
+  border-radius: var(--radius); box-shadow: 0 20px 60px rgba(124,58,237,0.12);
   padding: 32px; overflow: hidden;
   @media (max-width: 430px) {
     border-radius: 16px;
@@ -35,7 +35,7 @@
   display: inline-block; font-size: 12px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.08em;
   background: var(--clr-primary); color: #fff;
-  border-radius: 999px; padding: 4px 14px; margin-bottom: 10px;
+  border-radius: var(--radius-pill); padding: 4px 14px; margin-bottom: 10px;
 }
 h1 {
   margin: 0 0 6px; font-size: 22px; font-weight: 800; color: var(--text);
@@ -66,9 +66,9 @@ h1 {
   margin: 0 auto;
   padding: 10px 14px;
   border-radius: 14px;
-  background: #f5f3ff;
-  border: 1px solid #ddd6fe;
-  color: #4c1d95;
+  background: var(--clr-primary-light);
+  border: 1px solid var(--border-focus);
+  color: var(--clr-primary);
 }
 
 .info-pill-label {
@@ -76,7 +76,7 @@ h1 {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #7c3aed;
+  color: var(--clr-primary);
 }
 
 .info-note {
@@ -120,7 +120,7 @@ label {
 .field-label { display: flex; align-items: center; gap: 6px; }
 .date-num {
   font-size: 10px; font-weight: 700; background: var(--clr-primary-light);
-  color: var(--clr-primary); border-radius: 999px; padding: 1px 7px;
+  color: var(--clr-primary); border-radius: var(--radius-pill); padding: 1px 7px;
 }
 
 input, textarea {
@@ -251,17 +251,17 @@ textarea {
   font-size: 12px; color: var(--text-muted); flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   transition: all 0.15s ease;
-  &:hover { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
+  &:hover { background: var(--clr-danger-light); border-color: var(--clr-danger-ring); color: var(--clr-danger); }
 }
 
 .date-busy-warn {
-  font-size: 11px; font-weight: 600; color: #92400e;
-  background: #fffbeb; border: 1px solid #fde68a;
+  font-size: 11px; font-weight: 600; color: var(--clr-warning);
+  background: var(--clr-warning-light); border: 1px solid var(--clr-warning-light);
   border-radius: 6px; padding: 4px 8px;
 }
 .date-busy-block {
-  font-size: 11px; font-weight: 600; color: #991b1b;
-  background: #fef2f2; border: 1px solid #fecaca;
+  font-size: 11px; font-weight: 600; color: var(--clr-danger);
+  background: var(--clr-danger-light); border: 1px solid var(--clr-danger-ring);
   border-radius: 6px; padding: 4px 8px;
 }
 
@@ -286,7 +286,7 @@ textarea {
 .city-suggestions {
   position: absolute; top: 100%; left: 0; right: 0; z-index: 50;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,0.15);
+  border-radius: 10px; box-shadow: var(--shadow-md);
   margin-top: 4px; overflow: hidden; max-height: 200px; overflow-y: auto;
 }
 .city-suggestion {
@@ -328,17 +328,17 @@ textarea {
 
 .ok {
   margin-top: 18px; display: flex; align-items: flex-start; gap: 12px;
-  background: #f0fdf4; border: 1px solid #bbf7d0;
+  background: var(--clr-success-light); border: 1px solid var(--clr-success-ring);
   border-radius: 12px; padding: 16px;
   .ok-icon { font-size: 20px; flex-shrink: 0; }
-  strong { display: block; font-size: 14px; color: #166534; margin-bottom: 2px; }
-  p { margin: 0; font-size: 13px; color: #15803d; }
+  strong { display: block; font-size: 14px; color: var(--clr-success); margin-bottom: 2px; }
+  p { margin: 0; font-size: 13px; color: var(--clr-success); }
 }
 
 .error {
   margin-top: 14px;
-  background: #fef2f2; border: 1px solid #fecaca;
-  border-radius: 12px; color: #991b1b;
+  background: var(--clr-danger-light); border: 1px solid var(--clr-danger-ring);
+  border-radius: 12px; color: var(--clr-danger);
   padding: 12px 16px; font-size: 13px; font-weight: 500;
 }
 

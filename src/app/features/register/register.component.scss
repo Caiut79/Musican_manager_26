@@ -35,7 +35,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(124, 58, 237, 0.08);
   border: 1px solid rgba(124, 58, 237, 0.14);
   color: var(--clr-primary);
@@ -100,7 +100,7 @@ h1 {
   &.active {
     border-color: rgba(124, 58, 237, 0.2);
     color: var(--clr-primary);
-    background: #fff;
+    background: var(--surface);
     box-shadow: 0 12px 28px rgba(124, 58, 237, 0.12);
   }
 }
@@ -121,7 +121,7 @@ label {
 }
 
 input {
-  border: 1px solid #d4dbe7;
+  border: 1px solid var(--border);
   border-radius: 16px;
   padding: 13px 14px;
   font-size: 15px;
@@ -204,7 +204,7 @@ input {
   &::after {
     content: '';
     position: absolute;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
   }
 
   &::before {
@@ -246,7 +246,7 @@ input {
   display: inline-flex;
   margin-bottom: 18px;
   padding: 8px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.14);
   font-size: 11px;

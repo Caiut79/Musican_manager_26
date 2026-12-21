@@ -1,0 +1,159 @@
+<div class="g-page-header vetrina-head">
+  <div>
+    <h1>La mia vetrina</h1>
+    <p class="g-subtitle">Il tuo profilo pubblico per farti trovare da chi cerca musica dal vivo, DJ set o lezioni.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn-outline" routerLink="/profile"><i class="ti ti-user-edit"></i> Modifica profilo</a>
+    <button type="button" class="btn-primary" (click)="openPreview()">
+      <i class="ti ti-external-link"></i> Apri anteprima
+    </button>
+  </div>
+</div>
+
+<!-- ── Stato completezza ── -->
+<section class="status-card" [class.is-complete]="isComplete">
+  <div class="status-main">
+    <span class="status-icon">
+      <i class="ti" [ngClass]="isComplete ? 'ti-circle-check' : 'ti-target-arrow'"></i>
+    </span>
+    <div class="status-text">
+      <p class="status-title">{{ statusLabel }}</p>
+      <p class="status-sub">Un profilo completo viene trovato più facilmente e converte più richieste.</p>
+    </div>
+  </div>
+  <div class="status-meter">
+    <div class="meter-track">
+      <div class="meter-fill" [style.width.%]="completeness"></div>
+    </div>
+    <span class="meter-value">{{ completeness }}%</span>
+  </div>
+</section>
+
+<div class="vetrina-grid">
+  <!-- ── Colonna principale ── -->
+  <div class="col-main">
+    <!-- Anteprima pubblica -->
+    <div class="g-card">
+      <h2 class="g-section-title"><i class="ti ti-eye"></i> Anteprima pubblica</h2>
+
+      <div class="preview-head">
+        <span class="pp-avatar">{{ initials }}</span>
+        <div class="pp-id">
+          <p class="pp-name">{{ musicianName }}</p>
+          <ul class="pp-roles">
+            <li class="pp-role" *ngFor="let r of roles">
+              <i class="ti {{ r.icon }}"></i> {{ r.label }}
+            </li>
+          </ul>
+          <p class="pp-base" *ngIf="homeBase"><i class="ti ti-map-pin"></i> {{ homeBase }}</p>
+        </div>
+      </div>
+
+      <p class="pp-bio" *ngIf="bio">{{ bio }}</p>
+      <p class="pp-empty" *ngIf="!bio">Aggiungi una bio dal profilo: è la prima cosa che legge chi ti cerca.</p>
+
+      <div class="pp-block" *ngIf="instrument || level">
+        <span class="pp-block-label">Strumento</span>
+        <p class="pp-block-value">{{ instrument }}<span *ngIf="level"> · {{ level }}</span></p>
+      </div>
+
+      <div class="pp-block" *ngIf="musicStyles.length">
+        <span class="pp-block-label">Repertorio</span>
+        <div class="chip-row">
+          <span class="chip" *ngFor="let s of musicStyles">{{ s }}</span>
+        </div>
+      </div>
+
+      <div class="pp-block" *ngIf="djStyles.length">
+        <span class="pp-block-label">Stili DJ</span>
+        <div class="chip-row">
+          <span class="chip" *ngFor="let s of djStyles">{{ s }}</span>
+        </div>
+      </div>
+
+      <div class="pp-block" *ngIf="hasSocial">
+        <span class="pp-block-label">Social</span>
+        <div class="chip-row">
+          <a class="social-chip" *ngFor="let s of socialLinks" [href]="s.url" target="_blank" rel="noopener">
+            <i class="ti {{ s.icon }}"></i> {{ s.label }}
+          </a>
+        </div>
+      </div>
+
+      <div class="pp-actions">
+        <a class="btn-outline" [routerLink]="['/calendar', slug]"><i class="ti ti-calendar"></i> Calendario pubblico</a>
+        <a class="btn-outline" [routerLink]="['/book', slug]"><i class="ti ti-send"></i> Modulo richieste</a>
+      </div>
+    </div>
+
+    <!-- Checklist -->
+    <div class="g-card">
+      <h2 class="g-section-title"><i class="ti ti-list-check"></i> Completa il profilo</h2>
+      <ul class="checklist">
+        <li class="check-row" *ngFor="let item of checklist" [class.done]="item.done">
+          <span class="check-box"><i class="ti" [ngClass]="item.done ? 'ti-check' : 'ti-minus'"></i></span>
+          <span class="check-body">
+            <span class="check-label">{{ item.label }}</span>
+            <span class="check-hint">{{ item.hint }}</span>
+          </span>
+          <a class="check-go" *ngIf="!item.done" routerLink="/profile">Aggiungi</a>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ── Colonna laterale ── -->
+  <aside class="col-side">
+    <!-- Condivisione -->
+    <div class="g-card">
+      <h2 class="g-section-title"><i class="ti ti-share-3"></i> Fatti trovare</h2>
+      <p class="g-hint">Condividi questo link: chi lo apre vede la tua vetrina e può chiederti una data.</p>
+
+      <div class="link-row">
+        <code class="link-value">{{ publicLink }}</code>
+        <button type="button" class="btn-primary" (click)="copyLink(publicLink, 'public')">
+          <i class="ti" [ngClass]="copiedKey === 'public' ? 'ti-check' : 'ti-copy'"></i>
+          {{ copiedKey === 'public' ? 'Copiato!' : 'Copia' }}
+        </button>
+      </div>
+
+      <div class="share-row">
+        <button type="button" class="share-btn" (click)="shareWhatsApp()">
+          <i class="ti ti-brand-whatsapp"></i> WhatsApp
+        </button>
+        <button type="button" class="share-btn" (click)="shareNative()">
+          <i class="ti ti-share"></i> Condividi
+        </button>
+        <button type="button" class="share-btn" (click)="openPreview()">
+          <i class="ti ti-external-link"></i> Apri
+        </button>
+      </div>
+    </div>
+
+    <!-- QR -->
+    <div class="g-card">
+      <h2 class="g-section-title"><i class="ti ti-qrcode"></i> Codice QR</h2>
+      <p class="g-hint">Falloscanerizzare al volo da una locandina, un volantino o direttamente dallo schermo.</p>
+      <div class="qr-frame">
+        <img [src]="qrUrl" [alt]="'Codice QR della vetrina di ' + musicianName" width="240" height="240" loading="lazy">
+      </div>
+      <a class="qr-download" [href]="qrUrl" target="_blank" rel="noopener">
+        Apri il QR a schermo intero <i class="ti ti-arrow-up-right"></i>
+      </a>
+    </div>
+
+    <!-- BandManager -->
+    <div class="g-card">
+      <h2 class="g-section-title"><i class="ti ti-broadcast"></i> BandManager</h2>
+      <div class="bm-row">
+        <span class="bm-label">Codice artista</span>
+        <span class="bm-value" [class.is-empty]="!code">{{ code || 'Non assegnato' }}</span>
+      </div>
+      <p class="g-hint">
+        Il codice identifica il tuo profilo nella rete BandManager. Bio, repertorio e contatti completi
+        ti rendono più facile da trovare da promoter, locali e scuole.
+      </p>
+    </div>
+  </aside>
+</div>

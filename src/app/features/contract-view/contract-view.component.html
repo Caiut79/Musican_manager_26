@@ -64,11 +64,7 @@
       <div class="cv-details">
         <div class="cv-detail-row">
           <span>Compenso concordato</span>
-          <strong>{{ contract.agreedFee | currency:'EUR':'symbol':'1.0-0' }}</strong>
-        </div>
-        <div class="cv-detail-row">
-          <span>Modalità fatturazione</span>
-          <strong>{{ billingLabel() }}</strong>
+          <strong>{{ contract.agreedFee | currency:'EUR':'symbol':'1.0-0' }} + IVA</strong>
         </div>
         <div class="cv-detail-row" *ngIf="contract.notes">
           <span>Note</span>

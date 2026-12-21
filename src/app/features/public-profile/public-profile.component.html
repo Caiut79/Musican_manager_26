@@ -1,0 +1,63 @@
+<div class="profile-wrap">
+  <article class="profile-card">
+    <header class="profile-hero">
+      <span class="hero-avatar">{{ initials }}</span>
+      <h1 class="hero-name">{{ musicianName }}</h1>
+      <ul class="hero-roles" *ngIf="roles.length">
+        <li class="hero-role" *ngFor="let r of roles"><i class="ti {{ r.icon }}"></i> {{ r.label }}</li>
+      </ul>
+      <p class="hero-base" *ngIf="homeBase"><i class="ti ti-map-pin"></i> {{ homeBase }}</p>
+    </header>
+
+    <div class="profile-body">
+      <section class="p-section" *ngIf="bio">
+        <h2 class="p-section-title">Chi sono</h2>
+        <p class="p-bio">{{ bio }}</p>
+      </section>
+
+      <section class="p-section" *ngIf="instrument || level">
+        <h2 class="p-section-title">Strumento</h2>
+        <p class="p-value">{{ instrument }}<span *ngIf="level"> · {{ level }}</span></p>
+      </section>
+
+      <section class="p-section" *ngIf="musicStyles.length">
+        <h2 class="p-section-title">Repertorio</h2>
+        <div class="p-chips">
+          <span class="p-chip" *ngFor="let s of musicStyles">{{ s }}</span>
+        </div>
+      </section>
+
+      <section class="p-section" *ngIf="djStyles.length">
+        <h2 class="p-section-title">Stili DJ</h2>
+        <div class="p-chips">
+          <span class="p-chip" *ngFor="let s of djStyles">{{ s }}</span>
+        </div>
+      </section>
+
+      <section class="p-section" *ngIf="socialLinks.length">
+        <h2 class="p-section-title">Seguimi</h2>
+        <div class="p-socials">
+          <a class="p-social" *ngFor="let s of socialLinks" [href]="s.url" target="_blank" rel="noopener">
+            <i class="ti {{ s.icon }}"></i> {{ s.label }}
+          </a>
+        </div>
+      </section>
+
+      <p class="p-empty" *ngIf="!bio && !instrument && !musicStyles.length && !djStyles.length && !socialLinks.length">
+        Questo profilo è ancora in costruzione. Torna a trovarmi presto.
+      </p>
+    </div>
+
+    <footer class="profile-cta">
+      <a class="cta-primary" [routerLink]="['/book', musicianSlug]">
+        <i class="ti ti-send"></i> Richiedi una serata
+      </a>
+      <a class="cta-ghost" [routerLink]="['/calendar', musicianSlug]">
+        <i class="ti ti-calendar"></i> Vedi il calendario
+      </a>
+      <p class="cta-note">Ti risponderò il prima possibile.</p>
+    </footer>
+  </article>
+
+  <p class="profile-foot">Profilo condiviso con Musican Manager</p>
+</div>

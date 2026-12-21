@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, ViewChild, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { ActivatedRoute } from '@angular/router';
 import { provinceCodeFromAddressLabel } from '../../core/italian-geo';
 
@@ -45,6 +46,8 @@ type ProfileSnapshot = {
 
 @Component({
   selector: 'app-concert-confirmation',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './concert-confirmation.component.html',
   styleUrls: ['./concert-confirmation.component.scss']
 })

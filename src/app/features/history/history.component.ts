@@ -1,9 +1,12 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedModule } from '../../shared/shared.module';
 import { EventDetail } from '../../models/event-detail';
-import { readEventsWithBackfill, readEventsForDisplay } from '../../core/local-storage.service';
+import { readEventsWithBackfill } from '../../core/local-storage.service';
 
 @Component({
   selector: 'app-history',
+  standalone: true,
+  imports: [SharedModule],
   templateUrl: './history.component.html',
   styleUrls: ['./history.component.scss']
 })
@@ -22,7 +25,8 @@ export class HistoryComponent implements OnInit {
   ];
 
   ngOnInit() {
-    const stored: EventDetail[] = readEventsForDisplay();
+    // Storico: serve l'intero archivio eventi, non filtrato dal cutoff di sincronizzazione
+    const stored: EventDetail[] = readEventsWithBackfill();
     this.allEvents = stored.filter(e => e.date < this.today)
       .sort((a, b) => b.date.localeCompare(a.date));
   }

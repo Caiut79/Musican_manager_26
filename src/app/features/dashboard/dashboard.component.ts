@@ -1,5 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { SharedModule } from '../../shared/shared.module';
+import { EventPlaceFieldComponent } from '../../shared/event-place-field.component';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { Router } from '@angular/router';
 import { FormBuilder, FormGroup, FormArray, Validators } from '@angular/forms';
 import { Subject } from 'rxjs';
@@ -118,9 +120,9 @@ type OverduePrompt = {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [SharedModule],
+  imports: [SharedModule, EventPlaceFieldComponent, ConfirmDialogComponent],
   templateUrl: './dashboard.component.html',
-  styleUrls: ['./dashboard.component.scss']
+  styleUrls: ['./dashboard.component.scss', '../../shared/concert-sheet.scss']
 })
 export class DashboardComponent implements OnInit, OnDestroy {
   musicianName = '';
@@ -169,6 +171,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   selectedEventFull: EventDetail | null = null;
   editMode = false;
   detailForm!: FormGroup;
+
+  // Stato modale di conferma eliminazione evento (stesso stile dell'Agenda)
+  deleteConfirm = { open: false, id: '', label: '', fromDetail: false };
 
   /** Pulisci sottoscrizioni (eventsChanged$, ecc.) al cambio view */
   private readonly _destroy$ = new Subject<void>();
@@ -535,7 +540,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.quickCreateError = 'Slot già occupato: scegli un altro orario';
       return;
     }
-    if (!window.confirm('Salvare questo nuovo servizio in agenda?')) return;
     const now = new Date().toISOString();
     const isLesson = this.draft.kind === 'lesson';
     const isDjSet = this.draft.kind === 'dj_set';
@@ -593,12 +597,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return this.allEvents.filter(e => e.date === this.selectedDate);
   }
 
-  deleteEventFromDashboard(eventId: string, skipConfirm = false): void {
-    if (!skipConfirm) {
-      const target = this.allEvents.find(e => e.id === eventId);
-      const label = target ? `"${target.title}"` : 'questo evento';
-      if (!window.confirm(`Eliminare definitivamente ${label}? L'operazione non può essere annullata.`)) return;
-    }
+  /** Esegue l'eliminazione effettiva dell'evento e dei record collegati */
+  deleteEventFromDashboard(eventId: string): void {
     const all = readEventsWithBackfill();
     const filtered = all.filter(e => e.id !== eventId);
     persistEventsWithSync(filtered);
@@ -1566,8 +1566,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const all: EventDetail[] = readEventsWithBackfill();
     const idx = all.findIndex(e => e.id === this.selectedEventId);
     if (idx === -1) return;
-    if (!window.confirm('Confermare le modifiche a questo evento?')) return;
-
     const now = new Date().toISOString();
     const updatedBand: BandMember[] = (v.band as BandMember[] || []).filter(m => m && safeTrim(m.name));
     const existing = all[idx];
@@ -1611,14 +1609,37 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.editMode = false;
   }
 
+  /** Apre la modale di conferma per eliminare un evento dalla lista (stessa UX dell'Agenda) */
+  deleteEventQuick(eventId: string): void {
+    const target = this.allEvents.find(e => e.id === eventId);
+    this.deleteConfirm = {
+      open: true,
+      id: eventId,
+      label: target ? `"${target.title}"` : 'questo evento',
+      fromDetail: false
+    };
+  }
+
+  /** Apre la modale di conferma per eliminare l'evento aperto nel dettaglio */
   deleteDetailEvent(): void {
     if (!this.selectedEventId) return;
-    const ok = window.confirm('Eliminare definitivamente questo evento?');
-    if (!ok) return;
+    const label = this.selectedEventFull ? `"${this.selectedEventFull.title}"` : 'questo evento';
+    this.deleteConfirm = { open: true, id: this.selectedEventId, label, fromDetail: true };
+  }
+
+  /** Annulla l'eliminazione evento */
+  cancelDeleteEvent(): void {
+    this.deleteConfirm = { open: false, id: '', label: '', fromDetail: false };
+  }
+
+  /** Conferma ed esegue l'eliminazione dell'evento e dei record collegati */
+  confirmDeleteEvent(): void {
+    const { id, fromDetail } = this.deleteConfirm;
+    if (!id) { this.cancelDeleteEvent(); return; }
+    if (fromDetail) this.closeEventDetail();
+    this.cancelDeleteEvent();
     // Riusa il metodo già esistente che gestisce anche mm_concerts
-    const evId = this.selectedEventId;
-    this.closeEventDetail();
-    this.deleteEventFromDashboard(evId, true);
+    this.deleteEventFromDashboard(id);
   }
 
   detailTypeLabel(type: string | undefined): string {

@@ -1,0 +1,47 @@
+.detail-backdrop:has(.concert-sheet) {
+  background: rgb(15 18 33 / 43%);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.concert-sheet {
+  width: min(700px, 100%);
+  .dm-header, .dm-footer { background: var(--surface); }
+  .dm-header { padding: 20px 24px 16px; }
+  .dm-title { font-size: clamp(21px, 3vw, 27px); line-height: 1.2; letter-spacing: -.025em; }
+  .dm-kicker .concert { background: var(--clr-primary-light); color: var(--clr-primary); }
+  .dm-body { display: block; padding: 4px 24px 12px; }
+  .dm-body:has(.detail-form-grid) { padding-top: 16px; }
+  .detail-band-section { margin-top: 16px; background: var(--surface-2); border: 1px solid var(--border); }
+  .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+  .detail-row {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 6px;
+    padding: 14px 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .detail-row + .detail-row:not(.concert-money) { border-top: 1px solid var(--border); }
+  .concert-money { padding: 14px; margin-block: 4px 12px; background: var(--surface-2); border-radius: var(--radius-sm); }
+  .concert-money:has(+ .concert-money), .concert-money + .concert-money { grid-column: span 1; }
+  .concert-money:has(+ .concert-money) { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+  .concert-money + .concert-money { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-inline-start: 1px solid var(--border); }
+  .concert-money .dr-value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .dr-value { font-size: 14px; line-height: 1.45; }
+  .fee-amount { color: var(--text); font-size: 18px; font-weight: 800; }
+  .detail-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  .nav-btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+  .nav-btn:hover { background: var(--clr-primary-light); color: var(--clr-primary); }
+  .dm-footer { padding: 12px 24px; }
+  .btn-primary { background: var(--clr-primary); }
+  .btn-danger { background: transparent; border-color: transparent; }
+  .btn-danger:hover { background: var(--clr-danger-light); }
+  button:focus-visible { outline: 2px solid var(--clr-primary); outline-offset: 2px; }
+  @media (max-width: 520px) {
+    .dm-body, .dm-header, .dm-footer { padding-inline: 14px; }
+    .nav-btn { min-height: 42px; }
+  }
+}

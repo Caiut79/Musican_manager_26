@@ -42,7 +42,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
   font-weight: 500;
   font-family: inherit;
@@ -68,7 +68,7 @@
   padding: 10px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   margin-bottom: 16px;
   box-shadow: var(--shadow-sm);
 }
@@ -228,6 +228,23 @@ select {
     margin: 0;
     font-size: 14px;
   }
+
+  /* Pulsante di azione rapida mostrato negli empty-state */
+  .empty-cta {
+    margin-top: 4px;
+    padding: 8px 16px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-focus);
+    background: var(--clr-primary-light);
+    color: var(--clr-primary);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all var(--transition);
+
+    &:hover { background: var(--clr-primary-soft); }
+  }
 }
 
 /* ── Event cards ── */
@@ -348,20 +365,12 @@ select {
   position: relative;
   display: flex;
   flex-direction: column;
-  animation: detail-pop 0.22s cubic-bezier(.2,.9,.3,1.15);
+  animation: detail-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes detail-pop {
   from { transform: scale(0.94) translateY(8px); opacity: 0; }
   to   { transform: scale(1) translateY(0); opacity: 1; }
-}
-
-.detail-modal::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 4px;
-  background: linear-gradient(90deg, var(--clr-primary), var(--clr-secondary), var(--clr-success));
 }
 
 .dm-header {
@@ -384,7 +393,7 @@ select {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.03em;
@@ -417,7 +426,7 @@ select {
 
 .dm-close-btn {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   width: 34px;
   height: 34px;
@@ -491,7 +500,7 @@ select {
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--clr-primary-light);
   border: 1px solid var(--border);
   color: var(--clr-primary);
@@ -534,6 +543,9 @@ select {
 
 .detail-form-grid .dfg-full { grid-column: 1 / -1; }
 
+.detail-modal :is(input, select, textarea).ng-invalid.ng-touched { border-color: var(--clr-danger); }
+.detail-save-error { flex-basis: 100%; margin: 0; color: var(--clr-danger); font-size: 13px; }
+
 .detail-form-grid label {
   display: grid;
   gap: 4px;
@@ -547,7 +559,7 @@ select {
     margin-top: 2px;
     padding: 8px 10px;
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     background: var(--input-bg);
     font-size: 13px;
     color: var(--text);
@@ -594,7 +606,7 @@ select {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 700;
   font-family: inherit;
@@ -630,7 +642,7 @@ select {
       margin-top: 1px;
       padding: 6px 8px;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       background: var(--input-bg);
       font-size: 12px;
       color: var(--text);
@@ -646,7 +658,7 @@ select {
   border: 1px solid var(--clr-danger);
   background: var(--clr-danger-light);
   color: var(--clr-danger);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 6px 10px;
   font-size: 12px;
   font-weight: 700;
@@ -736,7 +748,7 @@ select {
 
 @media (max-width: 520px) {
   .detail-backdrop { padding: 12px 10px; }
-  .detail-modal    { width: 100%; max-height: 94vh; border-radius: 16px; }
+  .detail-modal    { width: 100%; max-height: 94vh; border-radius: var(--radius); }
   .dm-header       { padding: 14px 14px 12px; }
   .dm-body         { padding: 12px 14px 12px; }
   .dm-footer       { padding: 12px 14px 16px; }
@@ -782,7 +794,7 @@ select {
     gap: 6px;
     padding: 8px 12px;
     border: none;
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-muted);
     font-family: inherit;
@@ -814,7 +826,7 @@ select {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);
@@ -836,7 +848,7 @@ select {
 
 .ag-today {
   padding: 8px 14px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-focus);
   background: var(--clr-primary-light);
   color: var(--clr-primary);
@@ -907,18 +919,34 @@ select {
 .ag-mini {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   padding: 5px 7px;
-  border-left: 3px solid var(--clr-primary);
-  border-radius: 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   cursor: pointer;
-  transition: background var(--transition);
+  transition: background var(--transition), border-color var(--transition);
 
-  &:hover { background: var(--surface-3); }
+  &:hover { background: var(--surface-3); border-color: var(--border-focus); }
 }
 
-.ag-mini-time { font-size: 10px; font-weight: 800; color: var(--text-muted); }
+.ag-mini-time {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-muted);
+
+  /* Punto colorato al posto della barra laterale (più pulito) */
+  &::before {
+    content: '';
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--clr-primary);
+    flex-shrink: 0;
+  }
+}
 
 .ag-mini-title {
   font-size: 11px;
@@ -971,7 +999,7 @@ select {
   min-height: 92px;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   cursor: pointer;
   overflow: hidden;
@@ -1142,7 +1170,7 @@ select {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.02em;
@@ -1212,7 +1240,7 @@ select {
   gap: 6px;
   padding: 9px 8px;
   border: none;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
@@ -1250,7 +1278,7 @@ select {
     margin-top: 2px;
     padding: 9px 10px;
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     background: var(--input-bg);
     font-size: 13px;
     font-weight: 500;
@@ -1289,7 +1317,7 @@ select {
       margin-top: 2px;
       padding: 9px 10px;
       border: 1px solid var(--border);
-      border-radius: 9px;
+      border-radius: var(--radius-sm);
       font-size: 13px;
       font-family: inherit;
       text-transform: none;
@@ -1337,7 +1365,7 @@ select {
   gap: 6px;
   padding: 8px 12px;
   border: 1px solid var(--border-focus);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--clr-primary-soft);
   color: var(--clr-primary);
   font-family: inherit;
@@ -1453,7 +1481,7 @@ select {
   width: 28px;
   height: 28px;
   border: 1px solid var(--clr-danger-light);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--clr-danger-light);
   color: var(--clr-danger);
   flex-shrink: 0;

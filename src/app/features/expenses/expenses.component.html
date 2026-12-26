@@ -5,15 +5,15 @@
   </div>
   <div class="header-stats">
     <span class="header-pill">
-      <i class="ti ti-route-2"></i>
+      <i class="ti ti-route-2" aria-hidden="true"></i>
       {{ waypointsArray.length }} tappe
     </span>
     <span class="header-pill">
-      <i class="ti ti-receipt-2"></i>
+      <i class="ti ti-receipt-2" aria-hidden="true"></i>
       {{ extrasArray.length }} extra
     </span>
     <span class="header-pill highlight" *ngIf="result">
-      <i class="ti ti-wallet"></i>
+      <i class="ti ti-wallet" aria-hidden="true"></i>
       {{ result.total | currency:'EUR':'symbol':'1.2-2' }}
     </span>
   </div>
@@ -27,7 +27,7 @@
       <div class="card-topline">
         <span class="card-kicker">Pianificazione viaggio</span>
         <span class="state-chip" *ngIf="mapWaypointPickMode">
-          <i class="ti ti-crosshair"></i>
+          <i class="ti ti-crosshair" aria-hidden="true"></i>
           Selezione mappa attiva
         </span>
       </div>
@@ -63,26 +63,27 @@
       <div class="waypoints-section">
         <div class="waypoints-header">
           <span class="waypoints-title">
-            <i class="ti ti-map-pins"></i>
+            <i class="ti ti-map-pins" aria-hidden="true"></i>
             Punti di passaggio
             <span class="wp-count" *ngIf="waypointsArray.length > 0">({{ waypointsArray.length }}/5)</span>
           </span>
           <div class="waypoint-actions">
             <button type="button" class="btn-outline-sm" (click)="addWaypoint()" [disabled]="waypointsArray.length >= 5">
-              <i class="ti ti-plus"></i>
+              <i class="ti ti-plus" aria-hidden="true"></i>
               <span>Aggiungi tappa</span>
             </button>
             <button type="button" class="btn-outline-sm" [class.active]="mapWaypointPickMode" (click)="toggleMapWaypointPick()" [disabled]="waypointsArray.length >= 5 && !mapWaypointPickMode">
-              <i class="ti" [ngClass]="mapWaypointPickMode ? 'ti-x' : 'ti-map-pin-search'"></i>
+              <i class="ti" [ngClass]="mapWaypointPickMode ? 'ti-x' : 'ti-map-pin-search'" aria-hidden="true"></i>
               <span>{{ mapWaypointPickMode ? 'Annulla selezione mappa' : 'Seleziona su mappa' }}</span>
             </button>
           </div>
         </div>
         <div class="waypoints-list" [formArrayName]="'waypoints'">
           <div class="waypoint-row" *ngFor="let wp of waypointsArray.controls; index as i">
-            <span class="wp-pin"><i class="ti ti-point-filled"></i></span>
+            <span class="wp-pin"><i class="ti ti-point" aria-hidden="true"></i></span>
             <div class="address-autocomplete">
               <input type="text" [formControlName]="i" placeholder="es. Cremona, Via Garibaldi 5"
+                aria-label="Punto di passaggio"
                 autocomplete="off"
                 (focus)="onWaypointFocus(i)"
                 (input)="onWaypointInput(i, $any($event.target).value)"
@@ -94,7 +95,7 @@
               </div>
             </div>
             <button type="button" class="btn-remove" (click)="removeWaypoint(i)" title="Rimuovi tappa" aria-label="Rimuovi tappa">
-              <i class="ti ti-x"></i>
+              <i class="ti ti-x" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -163,28 +164,28 @@
         <div class="section-header">
           <span class="section-title">Spese extra</span>
           <button type="button" class="btn-outline-sm" (click)="addExtra()">
-            <i class="ti ti-plus"></i>
+            <i class="ti ti-plus" aria-hidden="true"></i>
             <span>Aggiungi</span>
           </button>
         </div>
         <div class="extras-list" [formArrayName]="'extras'">
           <div class="extra-row" *ngFor="let ex of extrasArray.controls; index as i" [formGroupName]="i">
-            <input type="text" formControlName="label" placeholder="es. Autostrada, Parcheggio">
-            <input type="number" formControlName="amount" min="0" placeholder="€" class="amount-input">
+            <input type="text" formControlName="label" placeholder="es. Autostrada, Parcheggio" aria-label="Descrizione spesa extra">
+            <input type="number" formControlName="amount" min="0" placeholder="€" class="amount-input" aria-label="Importo spesa extra">
             <button type="button" class="btn-remove" (click)="removeExtra(i)" aria-label="Rimuovi spesa extra">
-              <i class="ti ti-x"></i>
+              <i class="ti ti-x" aria-hidden="true"></i>
             </button>
           </div>
         </div>
       </div>
 
       <button type="button" class="btn-primary full-btn" (click)="calculate()" [disabled]="calculating">
-        <i class="ti" [ngClass]="calculating ? 'ti-loader-2' : 'ti-route-2'"></i>
+        <i class="ti" [ngClass]="calculating ? 'ti-loader-2' : 'ti-route-2'" aria-hidden="true"></i>
         <span>{{ calculating ? 'Calcolo in corso...' : 'Calcola percorso' }}</span>
       </button>
 
       <div class="error-box" *ngIf="calcError">
-        <i class="ti ti-alert-triangle"></i>
+        <i class="ti ti-alert-triangle" aria-hidden="true"></i>
         <span>{{ calcError }}</span>
       </div>
     </section>
@@ -199,7 +200,7 @@
           <h2>Mappa interattiva</h2>
         </div>
         <div class="map-status" *ngIf="mapWaypointPickMode">
-          <i class="ti ti-map-pin-search"></i>
+          <i class="ti ti-map-pin-search" aria-hidden="true"></i>
           Tocca la mappa per aggiungere una tappa
         </div>
       </div>
@@ -218,7 +219,7 @@
       <div class="map-wrapper">
         <div #mapContainer class="leaflet-map" [class.pick-active]="mapWaypointPickMode"></div>
         <div class="map-placeholder" *ngIf="!result">
-          <i class="ti ti-map-search"></i>
+          <i class="ti ti-map-search" aria-hidden="true"></i>
           <p>La mappa si aggiorna dopo il primo calcolo del percorso</p>
         </div>
       </div>
@@ -229,7 +230,7 @@
       <div class="card-topline">
         <span class="card-kicker">Preventivo viaggio</span>
         <span class="state-chip neutral">
-          <i class="ti ti-map-2"></i>
+          <i class="ti ti-map-2" aria-hidden="true"></i>
           {{ itineraryOptions.length || 1 }} opzione{{ (itineraryOptions.length || 1) > 1 ? 'i' : '' }}
         </span>
       </div>
@@ -259,7 +260,7 @@
               [attr.data-category]="itinerary.category"
               (click)="selectItinerary(itinerary.id)">
               <span class="itinerary-head">
-                <span class="itinerary-icon"><i class="ti" [ngClass]="itineraryCategoryIcon(itinerary.category)"></i></span>
+                <span class="itinerary-icon"><i class="ti" [ngClass]="itineraryCategoryIcon(itinerary.category)" aria-hidden="true"></i></span>
                 <span class="itinerary-title">{{ itinerary.label }}</span>
               </span>
               <span class="itinerary-meta">{{ itinerary.distanceKm }} km • {{ durationLabel(itinerary.durationMin) }}</span>
@@ -312,30 +313,30 @@
         <div class="result-col result-col-right">
           <div class="nav-buttons">
             <button type="button" class="nav-btn waze"   (click)="openNavigation('waze')">
-              <i class="ti ti-navigation"></i>
+              <i class="ti ti-navigation" aria-hidden="true"></i>
               <span>Waze</span>
             </button>
             <button type="button" class="nav-btn google" (click)="openNavigation('google')">
-              <i class="ti ti-map-2"></i>
+              <i class="ti ti-map-2" aria-hidden="true"></i>
               <span>Google Maps</span>
             </button>
             <button type="button" class="nav-btn apple"  (click)="openNavigation('apple')">
-              <i class="ti ti-brand-apple"></i>
+              <i class="ti ti-brand-apple" aria-hidden="true"></i>
               <span>Apple Maps</span>
             </button>
           </div>
 
           <button type="button" class="btn-outline full-btn" (click)="openPedaggiPopup()">
-            <i class="ti ti-road"></i>
+            <i class="ti ti-road" aria-hidden="true"></i>
             <span>Calcola pedaggi</span>
           </button>
 
           <button type="button" class="btn-outline full-btn" (click)="saveExpense()">
-            <i class="ti ti-device-floppy"></i>
+            <i class="ti ti-device-floppy" aria-hidden="true"></i>
             <span>Salva spesa</span>
           </button>
           <button type="button" class="btn-primary full-btn" *ngIf="fromConcertFlow || fromDashboardFlow" (click)="loadExpenseIntoConcert()">
-            <i class="ti ti-arrow-up-right-circle"></i>
+            <i class="ti ti-arrow-up-right-circle" aria-hidden="true"></i>
             <span>Carica in evento</span>
           </button>
         </div>
@@ -350,7 +351,7 @@
 <section class="pedaggi-modal" *ngIf="showPedaggiPopup" role="dialog" aria-modal="true" aria-label="Calcolo pedaggi">
   <div class="pedaggi-modal-header">
     <h3>Calcolo pedaggi</h3>
-    <button type="button" class="btn-remove" (click)="closePedaggiPopup()">✕</button>
+    <button type="button" class="btn-remove" (click)="closePedaggiPopup()" aria-label="Chiudi"><i class="ti ti-x" aria-hidden="true"></i></button>
   </div>
   <div class="pedaggi-modal-body">
     <div class="pedaggi-row">
@@ -391,7 +392,7 @@
   <div class="expenses-list">
     <div class="expense-row" *ngFor="let ex of activeExpenses">
       <div class="expense-route">
-        <span class="route-from">📍 {{ formatExpenseAddress(ex.origin) }}</span>
+        <span class="route-from"><i class="ti ti-map-pin" aria-hidden="true"></i> {{ formatExpenseAddress(ex.origin) }}</span>
         <span class="route-arrow">→</span>
         <span class="route-to">{{ formatExpenseAddress(ex.destination) }}</span>
       </div>
@@ -404,15 +405,15 @@
       </div>
       <div class="expense-actions">
         <button type="button" class="btn-outline-sm" (click)="reviewExpenseOnMap(ex)" title="Rivedi percorso">
-          <i class="ti ti-map-2"></i>
+          <i class="ti ti-map-2" aria-hidden="true"></i>
           <span>Rivedi</span>
         </button>
         <button type="button" class="btn-outline-sm" (click)="openAssignEventModal(ex)" title="Assegna a evento">
-          <i class="ti ti-link"></i>
+          <i class="ti ti-link" aria-hidden="true"></i>
           <span>Assegna</span>
         </button>
         <button type="button" class="btn-remove" (click)="requestDeleteExpense(ex)" title="Elimina" aria-label="Elimina spesa">
-          <i class="ti ti-trash"></i>
+          <i class="ti ti-trash" aria-hidden="true"></i>
         </button>
       </div>
     </div>
@@ -423,7 +424,7 @@
 <section class="pedaggi-modal assign-modal" *ngIf="showAssignEventModal" role="dialog" aria-modal="true" aria-label="Assegna spesa a evento">
   <div class="pedaggi-modal-header">
     <h3>Assegna spesa a evento</h3>
-    <button type="button" class="btn-remove" (click)="closeAssignEventModal()">✕</button>
+    <button type="button" class="btn-remove" (click)="closeAssignEventModal()" aria-label="Chiudi"><i class="ti ti-x" aria-hidden="true"></i></button>
   </div>
   <div class="pedaggi-modal-body">
     <p class="pedaggi-note" *ngIf="assignSuggestedEventId">

@@ -23,7 +23,7 @@
       </button>
     </form>
 
-    <div class="result success" *ngIf="syncOk">✓ Codici sincronizzati in archivio</div>
+    <div class="result success" *ngIf="syncOk"><i class="ti ti-check" aria-hidden="true"></i> Codici sincronizzati in archivio</div>
     <div class="result error" *ngIf="syncError">{{ syncError }}</div>
   </section>
 
@@ -51,12 +51,14 @@
       type="text"
       [(ngModel)]="musicianQuery"
       (ngModelChange)="refreshLists()"
+      aria-label="Cerca musicisti per nome o codice"
       placeholder="Cerca musicisti per nome o codice">
     <ng-template #bandSearch>
       <input
         type="text"
         [(ngModel)]="bandQuery"
         (ngModelChange)="refreshLists()"
+        aria-label="Cerca band per codice o nome"
         placeholder="Cerca band per codice o nome">
     </ng-template>
 
@@ -75,8 +77,14 @@
         <span class="item-copy" *ngIf="archiveBio(item)">{{ archiveBio(item) }}</span>
         <small>Aggiornato: {{ formatCreatedAt(item.created_at) }}</small>
       </button>
-      <div class="empty" *ngIf="!currentResults.length && activeCategory === 'musician'">Nessun musicista trovato</div>
-      <div class="empty" *ngIf="!currentResults.length && activeCategory === 'band'">Nessuna band trovata</div>
+      <div class="empty empty-state" *ngIf="!currentResults.length && activeCategory === 'musician'">
+        <span class="empty-icon"><i class="ti ti-user-search" aria-hidden="true"></i></span>
+        <p>Nessun musicista trovato</p>
+      </div>
+      <div class="empty empty-state" *ngIf="!currentResults.length && activeCategory === 'band'">
+        <span class="empty-icon"><i class="ti ti-users-group" aria-hidden="true"></i></span>
+        <p>Nessuna band trovata</p>
+      </div>
     </div>
   </section>
 

@@ -32,7 +32,7 @@
       (click)="goToStep(i)">
       <span class="step-circle">
         <span *ngIf="i >= currentStep">{{ i + 1 }}</span>
-        <span *ngIf="i < currentStep">✓</span>
+        <i class="ti ti-check" *ngIf="i < currentStep" aria-hidden="true"></i>
       </span>
       <span class="step-label">{{ step }}</span>
     </button>
@@ -245,7 +245,7 @@
     <p class="field-hint field-hint-spaced">Compila solo i blocchi dei ruoli selezionati. Ogni mansione mantiene configurazioni fiscali indipendenti.</p>
 
     <div class="role-setup-card" *ngIf="isMusician">
-      <h3>🎵 Configurazione Musicista</h3>
+      <h3><i class="ti ti-music" aria-hidden="true"></i> Configurazione Musicista</h3>
       <div class="row">
         <label>Codice Musicista
           <input type="text" formControlName="musicianRoleCode" placeholder="MU0000" readonly>
@@ -346,7 +346,7 @@
         </div>
       </div>
       <div class="signature-section" *ngIf="form.get('musicianInpsExemptRole')?.value">
-        <h3>✍ Firma digitale Musicista</h3>
+        <h3><i class="ti ti-writing" aria-hidden="true"></i> Firma digitale Musicista</h3>
         <p class="field-hint">Firma usata per i moduli di esenzione ENPALS del ruolo Musicista.</p>
         <div class="sig-wrapper">
           <canvas #sigCanvas class="sig-canvas"
@@ -360,11 +360,12 @@
             (touchend)="onSigTouchEnd()">
           </canvas>
         </div>
-        <p class="sig-hint">☝️ Disegna la firma nel riquadro con mouse o dito</p>
+        <p class="sig-hint"><i class="ti ti-hand-finger" aria-hidden="true"></i> Disegna la firma nel riquadro con mouse o dito</p>
         <div class="sig-actions">
-          <button type="button" class="btn-ghost" (click)="clearSignature()">✕ Cancella</button>
+          <button type="button" class="btn-ghost" (click)="clearSignature()"><i class="ti ti-x" aria-hidden="true"></i> Cancella</button>
           <button type="button" class="btn-outline" (click)="saveSignature()">
-            {{ signatureSaved ? '✓ Firma salvata' : '💾 Salva firma' }}
+            <i class="ti" [ngClass]="signatureSaved ? 'ti-check' : 'ti-device-floppy'" aria-hidden="true"></i>
+            {{ signatureSaved ? 'Firma salvata' : 'Salva firma' }}
           </button>
         </div>
       </div>
@@ -377,7 +378,7 @@
     </div>
 
     <div class="role-setup-card" *ngIf="isDj">
-      <h3>🎧 Configurazione DJ</h3>
+      <h3><i class="ti ti-headphones" aria-hidden="true"></i> Configurazione DJ</h3>
       <div class="row">
         <label>Codice DJ
           <input type="text" formControlName="djRoleCode" placeholder="DJ0000" readonly>
@@ -441,7 +442,7 @@
     </div>
 
     <div class="role-setup-card" *ngIf="isTeacher">
-      <h3>🎓 Configurazione Insegnante</h3>
+      <h3><i class="ti ti-school" aria-hidden="true"></i> Configurazione Insegnante</h3>
       <div class="row">
         <label>Modalità fiscale
           <select formControlName="teacherFiscalMode">
@@ -643,14 +644,14 @@
 
   <!-- Feedback -->
   <div class="result-box success" *ngIf="savedOk">
-    <span class="result-icon">✓</span>
+    <i class="ti ti-check result-icon" aria-hidden="true"></i>
     <div>
       <strong>Profilo salvato!</strong>
       <ng-container *ngIf="resultCode"><br>Codice identificativo: <strong>{{ resultCode }}</strong></ng-container>
     </div>
   </div>
   <div class="result-box error" *ngIf="error">
-    <span class="result-icon">✕</span>
+    <i class="ti ti-x result-icon" aria-hidden="true"></i>
     <div>{{ error }}</div>
   </div>
 

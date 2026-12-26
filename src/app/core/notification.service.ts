@@ -1,5 +1,5 @@
 import { Injectable, NgZone } from '@angular/core';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, Subject, map } from 'rxjs';
 import { AppNotification } from '../models/notification';
 import { readEventsWithBackfill } from './local-storage.service';
 
@@ -18,9 +18,10 @@ const UPCOMING_DUE_DAYS = 7;
 export class NotificationService {
 
   readonly notification$ = new Subject<AppNotification>();
-  readonly unreadCount$ = new Subject<number>();
+  readonly unreadCount$ = new BehaviorSubject<number>(0);
   /** Conteggio servizi con incasso in attesa → badge sezione Contabilità */
-  readonly accountingBadge$ = new Subject<number>();
+  readonly pendingPayments$ = new BehaviorSubject<{ id: string; title: string; date: string; residual: number }[]>([]);
+  readonly accountingBadge$ = this.pendingPayments$.pipe(map(items => items.length));
 
   private lastSeenCount = 0;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -113,7 +114,7 @@ export class NotificationService {
     this.checkAccounting();
   }
 
-  private emitUnread(): void {
+  emitUnread(): void {
     this.unreadCount$.next(this.pendingCount);
   }
 
@@ -208,44 +209,44 @@ export class NotificationService {
     const today = new Date().toISOString().slice(0, 10);
     if (localStorage.getItem('mm_notif_accounting_summary') === today) return;
 
-    const stats = this.pendingStats();
-    if (stats.count <= 0) return;
+    const items = this.pendingPayments$.value;
+    if (!items.length) return;
 
     localStorage.setItem('mm_notif_accounting_summary', today);
     this.notification$.next({
       id: crypto.randomUUID(),
       type: 'payment_pending',
       title: 'Bilancio — incassi in attesa',
-      message: `${stats.count} servizi non saldati · ${this.formatCurrency(stats.amount)} da incassare`,
+      message: `${items.length} servizi non saldati · ${this.formatCurrency(items.reduce((sum, item) => sum + item.residual, 0))} da incassare`,
       read: false,
       createdAt: new Date().toISOString(),
       data: { route: '/accounting' }
     });
   }
 
-  /** Conteggio e importo totale dei servizi non ancora incassati */
-  private pendingStats(): { count: number; amount: number } {
+  /** Il menu e la lista operativa usano gli stessi incassi ancora aperti. */
+  emitAccountingBadge(): void {
     const payments = this.readPayments();
     const receivedByEvent = new Map<string, number>();
     for (const p of payments) {
       const key = `${p?.eventId || ''}`;
       receivedByEvent.set(key, (receivedByEvent.get(key) || 0) + this.effectivePaymentAmount(p));
     }
-    let count = 0;
-    let amount = 0;
+    const items = [];
+    const teacher = safeParse<{ isTeacher?: boolean }>(localStorage.getItem('mm_profile_snapshot'), {})?.isTeacher === true;
     for (const ev of this.readEvents()) {
       const type = `${ev?.type || ''}`;
-      if (type !== 'concert' && type !== 'dj_set' && type !== 'lesson') continue;
+      if (type !== 'concert' && type !== 'dj_set' && !(teacher && type === 'lesson')) continue;
+      if (ev.deletedAt || !ev.id) continue;
       if (`${ev?.status || ''}` === 'cancelled') continue;
       const agreed = Number(ev?.grossFee || 0);
       if (agreed <= 0) continue;
       const received = receivedByEvent.get(`${ev?.id || ''}`) || 0;
-      const residual = agreed - received;
+      const residual = Math.round((agreed - received) * 100) / 100;
       if (residual <= 0) continue;
-      count++;
-      amount += residual;
+      items.push({ id: ev.id as string, title: String(ev.title || 'Servizio'), date: String(ev.date || ''), residual });
     }
-    return { count, amount: Math.round(amount * 100) / 100 };
+    this.pendingPayments$.next(items.sort((a, b) => a.date.localeCompare(b.date)));
   }
 
   /** Chiavi delle condizioni già "in stato" all'avvio (per non notificarle subito) */
@@ -272,10 +273,6 @@ export class NotificationService {
       else if (diffDays <= UPCOMING_DUE_DAYS) keys.add(`due:${ev.id}`);
     }
     return keys;
-  }
-
-  private emitAccountingBadge(): void {
-    this.accountingBadge$.next(this.pendingStats().count);
   }
 
   // ─── Lettura dati ───────────────────────────────────────────────────────────

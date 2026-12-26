@@ -6,17 +6,17 @@
   </div>
   <div class="header-actions" *ngIf="canUseInvoicing">
     <button type="button" class="btn-settings" (click)="showSettings = !showSettings" [class.active]="showSettings">
-      ⚙️ Impostazioni
+      <i class="ti ti-settings" aria-hidden="true"></i> Impostazioni
     </button>
     <button type="button" class="btn-new" (click)="startNewInvoice()">
-      + Nuova fattura
+      <i class="ti ti-plus" aria-hidden="true"></i> Nuova fattura
     </button>
   </div>
 </div>
 
 <!-- ─── Not enabled ────────────────────────────────────────────────────────── -->
 <div class="card info-card" *ngIf="!canUseInvoicing">
-  <span class="info-icon">📋</span>
+  <span class="info-icon"><i class="ti ti-clipboard-text" aria-hidden="true"></i></span>
   <div>
     <h3>Funzione non attiva</h3>
     <p>La sezione Fatturazione è disponibile solo se imposti la modalità fiscale su <strong>Partita IVA</strong> per il ruolo Musicista e/o Insegnante.</p>
@@ -29,10 +29,10 @@
   <!-- ─── Role selector ──────────────────────────────────────────────────── -->
   <div class="role-toggle" *ngIf="enabledRoles.length > 1">
     <button type="button" class="role-btn" [class.active]="activeRole === 'musician'" (click)="setActiveRole('musician')">
-      🎵 Musicista
+      <i class="ti ti-music" aria-hidden="true"></i> Musicista
     </button>
     <button type="button" class="role-btn" [class.active]="activeRole === 'teacher'" (click)="setActiveRole('teacher')">
-      🎓 Insegnante
+      <i class="ti ti-school" aria-hidden="true"></i> Insegnante
     </button>
   </div>
 
@@ -55,9 +55,9 @@
   <!-- ─── Settings panel ────────────────────────────────────────────────── -->
   <div class="settings-panel card" *ngIf="showSettings">
     <div class="settings-head">
-      <div class="sh-title">⚙️ Dati emittente — {{ activeRole === 'teacher' ? 'Insegnante' : 'Musicista' }}</div>
+      <div class="sh-title"><i class="ti ti-settings" aria-hidden="true"></i> Dati emittente — {{ activeRole === 'teacher' ? 'Insegnante' : 'Musicista' }}</div>
       <div class="sh-actions">
-        <span class="ok-badge" *ngIf="settingsSavedOk">✓ Salvato</span>
+        <span class="ok-badge" *ngIf="settingsSavedOk"><i class="ti ti-check" aria-hidden="true"></i> Salvato</span>
         <button type="button" class="btn-primary" (click)="saveIssuer()">Salva</button>
       </div>
     </div>
@@ -101,15 +101,15 @@
     <!-- Panel header -->
     <div class="nip-header">
       <div class="nip-title">
-        <span class="nip-icon">🧾</span>
+        <span class="nip-icon"><i class="ti ti-receipt" aria-hidden="true"></i></span>
         <span>Nuova fattura — {{ activeRole === 'teacher' ? 'Insegnante' : 'Musicista' }}</span>
       </div>
-      <button type="button" class="btn-close-panel" (click)="closeNewInvoice()">✕ Chiudi</button>
+      <button type="button" class="btn-close-panel" (click)="closeNewInvoice()"><i class="ti ti-x" aria-hidden="true"></i> Chiudi</button>
     </div>
 
     <!-- Step 1: Numero, data, tipo documento -->
     <div class="nip-section">
-      <div class="nip-section-title">📋 Documento</div>
+      <div class="nip-section-title"><i class="ti ti-clipboard-text" aria-hidden="true"></i> Documento</div>
       <div class="nip-doc-row">
         <label>Numero fattura
           <input type="text" [(ngModel)]="draft.number" placeholder="0001/2026">
@@ -122,11 +122,11 @@
 
     <!-- Step 2: Tipo cliente -->
     <div class="nip-section">
-      <div class="nip-section-title">👤 Tipo cliente</div>
+      <div class="nip-section-title"><i class="ti ti-user" aria-hidden="true"></i> Tipo cliente</div>
       <div class="ctype-toggle">
         <label class="ctype-opt" [class.active]="draftCustomerType === 'b2b'">
           <input type="radio" name="ctype" value="b2b" [(ngModel)]="draftCustomerType" (ngModelChange)="onCustomerTypeChange()">
-          <span class="ctype-badge b2b">🏢</span>
+          <span class="ctype-badge b2b"><i class="ti ti-building" aria-hidden="true"></i></span>
           <span class="ctype-text">
             <span class="ctype-label">B2B — Azienda / P.IVA</span>
             <span class="ctype-hint">Fattura con SDI obbligatorio</span>
@@ -134,7 +134,7 @@
         </label>
         <label class="ctype-opt" [class.active]="draftCustomerType === 'privato'">
           <input type="radio" name="ctype" value="privato" [(ngModel)]="draftCustomerType" (ngModelChange)="onCustomerTypeChange()">
-          <span class="ctype-badge privato">👤</span>
+          <span class="ctype-badge privato"><i class="ti ti-user" aria-hidden="true"></i></span>
           <span class="ctype-text">
             <span class="ctype-label">Privato — Persona fisica</span>
             <span class="ctype-hint">Ricevuta / fattura semplificata</span>
@@ -146,7 +146,8 @@
     <!-- Step 3: Dati cliente -->
     <div class="nip-section">
       <div class="nip-section-title">
-        {{ draftCustomerType === 'b2b' ? '🏢 Dati azienda / cliente B2B' : '👤 Dati cliente privato' }}
+        <i class="ti" [class.ti-building]="draftCustomerType === 'b2b'" [class.ti-user]="draftCustomerType !== 'b2b'" aria-hidden="true"></i>
+        {{ draftCustomerType === 'b2b' ? 'Dati azienda / cliente B2B' : 'Dati cliente privato' }}
       </div>
 
       <!-- Quick select from contacts -->
@@ -219,8 +220,8 @@
     <!-- Step 4: Righe fattura -->
     <div class="nip-section">
       <div class="nip-section-title">
-        📝 Righe
-        <button type="button" class="btn-add-line" (click)="addLine()">+ Aggiungi riga</button>
+        <i class="ti ti-pencil" aria-hidden="true"></i> Righe
+        <button type="button" class="btn-add-line" (click)="addLine()"><i class="ti ti-plus" aria-hidden="true"></i> Aggiungi riga</button>
       </div>
 
       <div class="lines-table">
@@ -245,7 +246,7 @@
           </select>
           <span class="col-taxable calc-cell">{{ lineTaxableDisplay(l) | currency:'EUR':'symbol':'1.2-2' }}</span>
           <span class="col-total calc-cell">{{ lineTotalDisplay(l) | currency:'EUR':'symbol':'1.2-2' }}</span>
-          <button type="button" class="col-del btn-del-line" (click)="removeLine(i)" title="Rimuovi">✕</button>
+          <button type="button" class="col-del btn-del-line" (click)="removeLine(i)" title="Rimuovi" aria-label="Rimuovi riga"><i class="ti ti-x" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>
@@ -288,11 +289,11 @@
 
     <!-- Actions -->
     <div class="nip-actions">
-      <div class="error-msg" *ngIf="error">⚠️ {{ error }}</div>
+      <div class="error-msg" *ngIf="error"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ error }}</div>
       <div class="nip-btns">
         <button type="button" class="btn-outline" (click)="closeNewInvoice()">Annulla</button>
         <button type="button" class="btn-primary" (click)="saveInvoice()">
-          📄 Emetti e stampa
+          <i class="ti ti-file-text" aria-hidden="true"></i> Emetti e stampa
         </button>
       </div>
     </div>
@@ -316,19 +317,20 @@
       </div>
     </div>
 
-    <div class="inv-empty" *ngIf="filteredInvoices.length === 0">
-      <span>📭</span>
+    <div class="inv-empty empty-state" *ngIf="filteredInvoices.length === 0">
+      <span class="empty-icon"><i class="ti ti-inbox" aria-hidden="true"></i></span>
       <p>Nessuna fattura emessa</p>
+      <small>Le fatture che emetti compariranno qui</small>
     </div>
 
     <div class="inv-items" *ngIf="filteredInvoices.length > 0">
       <div class="inv-item" *ngFor="let inv of filteredInvoices; trackBy: trackByIdFn">
         <div class="inv-badges">
           <span class="type-badge" [class.b2b]="inv.customerType === 'b2b'" [class.privato]="inv.customerType === 'privato'">
-            {{ inv.customerType === 'b2b' ? '🏢 B2B' : '👤 Privato' }}
+            <i class="ti" [class.ti-building]="inv.customerType === 'b2b'" [class.ti-user]="inv.customerType !== 'b2b'" aria-hidden="true"></i> {{ inv.customerType === 'b2b' ? 'B2B' : 'Privato' }}
           </span>
           <span class="role-badge" *ngIf="enabledRoles.length > 1">
-            {{ inv.role === 'teacher' ? '🎓' : '🎵' }}
+            <i class="ti" [class.ti-school]="inv.role === 'teacher'" [class.ti-music]="inv.role !== 'teacher'" aria-hidden="true"></i>
           </span>
         </div>
         <div class="inv-info">
@@ -341,8 +343,8 @@
           <div class="inv-grand">{{ invoiceGrandTotal(inv) | currency:'EUR':'symbol':'1.0-2' }}</div>
         </div>
         <div class="inv-actions">
-          <button type="button" class="btn-print" (click)="openPrintPreview(inv)" title="Stampa / PDF">🖨️</button>
-          <button type="button" class="btn-del-inv" (click)="deleteInvoice(inv.id)" title="Elimina">🗑️</button>
+          <button type="button" class="btn-print" (click)="openPrintPreview(inv)" title="Stampa / PDF" aria-label="Stampa o genera PDF"><i class="ti ti-printer" aria-hidden="true"></i></button>
+          <button type="button" class="btn-del-inv" (click)="deleteInvoice(inv.id)" title="Elimina" aria-label="Elimina fattura"><i class="ti ti-trash" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>

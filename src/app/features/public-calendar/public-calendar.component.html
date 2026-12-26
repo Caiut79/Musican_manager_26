@@ -10,7 +10,7 @@
     </header>
 
     <div class="cal-empty" *ngIf="totalEvents === 0">
-      <div class="empty-icon">🗓️</div>
+      <div class="empty-icon"><i class="ti ti-calendar" aria-hidden="true"></i></div>
       <p>Nessuna data confermata al momento.</p>
       <p class="empty-hint">Torna a controllare più avanti oppure invia comunque la tua richiesta.</p>
     </div>
@@ -29,8 +29,8 @@
                 <span class="cal-event-type" [ngClass]="'type-' + ev.typeKey">{{ ev.typeLabel }}</span>
               </div>
               <div class="cal-event-meta">
-                <span class="cal-meta-item" *ngIf="ev.timeLabel">🕐 {{ ev.timeLabel }}</span>
-                <span class="cal-meta-item" *ngIf="ev.venue">📍 {{ ev.venue }}</span>
+                <span class="cal-meta-item" *ngIf="ev.timeLabel"><i class="ti ti-clock" aria-hidden="true"></i> {{ ev.timeLabel }}</span>
+                <span class="cal-meta-item" *ngIf="ev.venue"><i class="ti ti-map-pin" aria-hidden="true"></i> {{ ev.venue }}</span>
               </div>
             </div>
           </li>

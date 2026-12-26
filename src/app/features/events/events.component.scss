@@ -161,3 +161,9 @@ textarea { resize: vertical; min-height: 60px; }
   &.google { &:hover { background: #4285f4; color: #fff; border-color: #4285f4; } }
   &.apple  { &:hover { background: #333; color: #fff; border-color: #333; } }
 }
+
+/* ─── Responsive: griglie a più colonne su schermi stretti ──────────────────── */
+@media (max-width: 600px) {
+  .band-member { grid-template-columns: 1fr; }
+  .event-top { flex-wrap: wrap; gap: 8px; }
+}

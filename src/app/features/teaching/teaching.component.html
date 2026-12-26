@@ -4,9 +4,9 @@
 </div>
 
 <section class="lesson-reminder-backdrop" *ngIf="showLessonReminder && reminderSession" (click)="closeLessonReminder()"></section>
-<section class="lesson-reminder-modal" *ngIf="showLessonReminder && reminderSession as rs">
+<section class="lesson-reminder-modal" *ngIf="showLessonReminder && reminderSession as rs" role="dialog" aria-modal="true" aria-labelledby="lesson-reminder-title">
   <div class="lesson-reminder-head">
-    <strong>Promemoria lezione imminente</strong>
+    <strong id="lesson-reminder-title">Promemoria lezione imminente</strong>
     <button type="button" class="btn-outline" (click)="closeLessonReminder()">Chiudi</button>
   </div>
   <div class="lesson-reminder-grid">
@@ -346,7 +346,7 @@
 
 <section class="card payments-card">
   <h2>Pagamenti insegnamento</h2>
-  <p class="meta">La registrazione e la gestione pagamenti delle lezioni avviene nella sezione Contabilità.</p>
+  <p class="meta"><i class="ti ti-info-circle" aria-hidden="true"></i> La registrazione e la gestione pagamenti delle lezioni avviene nella sezione Contabilità.</p>
 </section>
 
 <div class="two-col">

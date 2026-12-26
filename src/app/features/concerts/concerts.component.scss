@@ -45,8 +45,10 @@
     flex-shrink: 0;
   }
   &.edit-mode {
-    border-left: 4px solid var(--clr-success);
+    background: var(--clr-success-light);
+    border-radius: var(--radius-sm);
     padding-left: 12px;
+    padding-right: 12px;
   }
 }
 
@@ -542,12 +544,11 @@ textarea { resize: vertical; min-height: 64px; }
   box-shadow: var(--shadow);
   overflow: hidden;
   position: relative;
-  border-left-width: 4px;
-  border-left-color: rgba(124, 58, 237, 0.35);
 }
 
 .band-card.monthly-band {
-  border-left-color: rgba(91, 33, 182, 0.55);
+  background: var(--clr-primary-soft);
+  border-color: var(--border-focus);
 }
 
 .band-btn {
@@ -934,6 +935,10 @@ textarea { resize: vertical; min-height: 64px; }
 
 /* ─── Empty states ──────────────────────────────────────────────────────────── */
 .empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   text-align: center;
   font-size: 13px;
   color: var(--text-muted);
@@ -942,6 +947,9 @@ textarea { resize: vertical; min-height: 64px; }
   background: var(--surface);
   border: 1px dashed var(--border);
   border-radius: var(--radius);
+
+  /* Icona Tabler sopra il testo */
+  i { font-size: 26px; opacity: 0.5; }
 }
 
 /* ─── Dark / AMOLED overrides ───────────────────────────────────────────────── */
@@ -968,4 +976,15 @@ textarea { resize: vertical; min-height: 64px; }
   .band-chip.monthly { background: rgba(91,33,182,0.15);  border-color: rgba(196,181,253,0.25); color: #c4b5fd; }
 
   .filter-chip { background: rgba(124,58,237,0.15); border-color: rgba(221,214,254,0.25); color: #c4b5fd; }
+}
+
+/* ─── Responsive: riga sommario concerto ────────────────────────────────────── */
+@media (max-width: 600px) {
+  .cc-summary {
+    flex-wrap: wrap;
+  }
+
+  .cc-badges {
+    width: 100%;
+  }
 }

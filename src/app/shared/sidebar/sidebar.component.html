@@ -16,7 +16,7 @@
       <small>Regia operativa live</small>
     </span>
     <button *ngIf="!mobileOpen" type="button" class="sidebar-toggle" (click)="sidebarToggle.emit()" aria-label="Apri/chiudi menu">
-      <i class="ti ti-menu-2"></i>
+      <i class="ti ti-menu-2" aria-hidden="true"></i>
     </button>
   </div>
 
@@ -33,10 +33,13 @@
         *ngFor="let item of group.items; trackBy: trackByRoute"
         [routerLink]="item.route"
         routerLinkActive="active"
+        #rla="routerLinkActive"
         class="nav-item"
-        [title]="item.label"
+        [title]="badgeCounts[item.route] ? item.label + ': ' + badgeCounts[item.route] + (item.route === '/accounting' ? ' incassi da completare' : ' richieste da gestire') : item.label"
+        [attr.aria-label]="badgeCounts[item.route] ? item.label + ': ' + badgeCounts[item.route] + (item.route === '/accounting' ? ' incassi da completare' : ' richieste da gestire') : item.label"
+        [attr.aria-current]="rla.isActive ? 'page' : null"
         (click)="sidebarClose.emit()">
-        <i class="nav-icon ti {{ item.icon }}"></i>
+        <i class="nav-icon ti {{ item.icon }}" aria-hidden="true"></i>
         <span class="nav-label">{{ item.label }}</span>
         <span class="nav-badge" *ngIf="badgeCounts[item.route] > 0">{{ badgeCounts[item.route] }}</span>
       </a>
@@ -47,24 +50,24 @@
   <div class="theme-row">
     <button type="button" class="theme-btn" [class.active]="currentTheme === 'light'"
             (click)="setTheme('light')" title="Chiara">
-      <i class="ti ti-sun"></i>
+      <i class="ti ti-sun" aria-hidden="true"></i>
       <span class="theme-lbl">Chiara</span>
     </button>
     <button type="button" class="theme-btn" [class.active]="currentTheme === 'dark'"
             (click)="setTheme('dark')" title="Scura">
-      <i class="ti ti-moon"></i>
+      <i class="ti ti-moon" aria-hidden="true"></i>
       <span class="theme-lbl">Scura</span>
     </button>
     <button type="button" class="theme-btn" [class.active]="currentTheme === 'amoled'"
             (click)="setTheme('amoled')" title="AMOLED">
-      <i class="ti ti-circle-filled"></i>
+      <i class="ti ti-circle-dot" aria-hidden="true"></i>
       <span class="theme-lbl">AMOLED</span>
     </button>
   </div>
 
   <div class="sidebar-footer">
     <button type="button" class="logout-btn" (click)="logoutClick.emit(); sidebarClose.emit()">
-      <i class="ti ti-logout"></i>
+      <i class="ti ti-logout" aria-hidden="true"></i>
       <span class="theme-lbl">Logout</span>
     </button>
   </div>

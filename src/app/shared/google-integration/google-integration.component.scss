@@ -368,7 +368,7 @@
   margin: 0;
   padding: 14px 18px;
   background: var(--surface-2);
-  border-left: 3px solid var(--text-muted);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: 13.5px;
@@ -1321,7 +1321,7 @@
   margin-top: 22px;
   padding: 18px 20px;
   border: 2px dashed var(--clr-danger-ring);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--clr-danger-light);
 }
 .wipe-safety-form-title {
@@ -1336,7 +1336,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 14px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   cursor: pointer;
   user-select: none;
   background: var(--surface);
@@ -1461,16 +1461,16 @@
   padding: 14px 16px 14px 18px;
   border-radius: var(--radius);
   margin-bottom: 18px;
-  border-left: 4px solid;
+  border: 1px solid var(--border);
   background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 100%);
   box-shadow: var(--shadow-sm);
 }
 .gcal-section-header--blue {
-  border-left-color: var(--clr-secondary);
+  border-color: var(--clr-secondary-light);
   background: linear-gradient(90deg, var(--clr-secondary-light) 0%, var(--surface) 100%);
 }
 .gcal-section-header--green {
-  border-left-color: var(--clr-success);
+  border-color: var(--clr-success-light);
   background: linear-gradient(90deg, var(--clr-success-light) 0%, var(--surface) 100%);
 }
 .gcal-section-icon {

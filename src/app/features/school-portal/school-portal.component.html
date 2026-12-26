@@ -6,7 +6,10 @@
     <h2>Allievi</h2>
     <div class="list">
       <div class="item" *ngFor="let s of students">{{ s.fullName }}</div>
-      <div class="empty" *ngIf="!students.length">Nessun allievo associato</div>
+      <div class="empty empty-state" *ngIf="!students.length">
+        <span class="empty-icon"><i class="ti ti-users-group" aria-hidden="true"></i></span>
+        <p>Nessun allievo associato</p>
+      </div>
     </div>
   </section>
 

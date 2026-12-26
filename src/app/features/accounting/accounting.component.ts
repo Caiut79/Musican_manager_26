@@ -1,5 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { afterNextRender, Component, ElementRef, OnInit } from '@angular/core';
 import { SharedModule } from '../../shared/shared.module';
+import { AddressService } from '../../core/address.service';
+import { NotificationService } from '../../core/notification.service';
 import { EventDetail } from '../../models/event-detail';
 import { Expense } from '../../models/expense';
 import { ActivatedRoute } from '@angular/router';
@@ -78,8 +80,9 @@ type PaymentDraft = {
   includeExpensesInInvoice: boolean;
   enpalsExempt: boolean;
   groupInvoiceNote: string;
-  cooperativeFeePercent: number;
-  cooperativeFixedFee: number;
+  // Parametri trattenute di legge cooperativa (IRAP + INPS/INAIL a componente)
+  componentCount: number;
+  outsideResidenceComune: boolean;
   notes: string;
 };
 
@@ -88,7 +91,6 @@ type SerataTaxInput = {
   componentCount: number;
   exEnpalsRequired: boolean;
   outsideResidenceComune: boolean;
-  deductionAlreadyUsedToday: boolean;
 };
 
 type IrpefInput = {
@@ -106,6 +108,10 @@ type MiniTaxDraft = {
   inailPercent: number;
   cooperativeFeePercent: number;
   cooperativeTaxPercent: number;
+  // Parametri trattenute di legge (modalità Cooperativa)
+  componentCount: number;
+  outsideResidenceComune: boolean;
+  enpalsExempt: boolean;
 };
 
 // ─── Detrazioni / crediti d'imposta associati a un servizio ─────────────────
@@ -127,7 +133,7 @@ export type TaxDeduction = {
   standalone: true,
   imports: [SharedModule],
   templateUrl: './accounting.component.html',
-  styleUrls: ['./accounting.component.scss']
+  styleUrls: ['./accounting.component.scss', '../../shared/pending-panel.scss']
 })
 export class AccountingComponent implements OnInit {
   events: EventDetail[]  = [];
@@ -141,7 +147,13 @@ export class AccountingComponent implements OnInit {
   activeSection: 'pagamenti' | 'entrate' | 'uscite' | 'riepilogo' = 'pagamenti';
   paymentTab: 'concerti' | 'lezioni' | 'totali' = 'concerti';
   isTeacher             = false;
-  enpalsExemptProfile   = false;
+  comuneStatus: 'pending' | 'automatic' | 'manual' = 'manual';
+  private comuneReference = '';
+  get comuneHint(): string {
+    if (this.comuneStatus === 'pending') return 'Verifica del Comune in corso…';
+    if (this.comuneStatus === 'manual') return 'Comune da verificare: indica se il concerto è fuori Comune.';
+    return `${this.draft.outsideResidenceComune ? 'Fuori Comune' : 'Stesso Comune'} · confronto con ${this.comuneReference}`;
+  }
   showPaymentForm       = false;
   draft: PaymentDraft   = this.emptyDraft();
   selectedBandFilter = '';
@@ -160,8 +172,11 @@ export class AccountingComponent implements OnInit {
   bandMonthlyKind: 'acconto' | 'bonifico' = 'acconto';
   bandMonthlyAmount = 0;
   bandMonthlySaved = false;
-  concertViewMode: 'band' | 'list' = 'band';
+  // Vista predefinita "elenco": mostra subito tutti i concerti in righe compatte apribili con un click
+  concertViewMode: 'band' | 'list' = 'list';
   expandedConcertBandKey: string | null = null;
+  // Evento attualmente espanso (accordion 1-click: mostra storico pagamenti, form e tasse insieme)
+  expandedEventId = '';
   miniTaxEventId = '';
   miniTaxDraft: MiniTaxDraft = this.emptyMiniTaxDraft();
   // Detrazioni/crediti fiscali persistiti per singolo servizio (chiave mm_tax_deductions)
@@ -175,8 +190,7 @@ export class AccountingComponent implements OnInit {
     imponibile: 150,
     componentCount: 1,
     exEnpalsRequired: false,
-    outsideResidenceComune: true,
-    deductionAlreadyUsedToday: false
+    outsideResidenceComune: true
   };
   irpefInput: IrpefInput = {
     annualTaxableIncome: 0,
@@ -187,7 +201,15 @@ export class AccountingComponent implements OnInit {
   trackByGroupFn = (i: number, x: any) => x?.name ?? String(i);
   trackByDeductionFn = (i: number, x: any) => x?.id ?? i;
 
-  constructor(private route: ActivatedRoute) {}
+  constructor(private route: ActivatedRoute, private host: ElementRef<HTMLElement>, private addresses: AddressService, readonly notices: NotificationService) {
+    afterNextRender(() => {
+      const id = this.route.snapshot.queryParamMap.get('eventId');
+      if (!id || id !== this.expandedEventId) return;
+      const row = host.nativeElement.querySelector<HTMLButtonElement>('.ev-head[aria-expanded="true"]');
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+  }
 
   ngOnInit() {
     this.events   = readEventsWithBackfill();
@@ -198,7 +220,6 @@ export class AccountingComponent implements OnInit {
     const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
     this.profileSnapshot = profile || {};
     this.isTeacher = profile?.isTeacher === true;
-    this.enpalsExemptProfile = this.resolveEnpalsExemptionByRole(profile);
     this.cooperativeProfileForConcerts = this.detectCooperativeProfileForConcerts(profile);
     this.payments = this.normalizePayments(this.payments);
     this.annualInvoicedConcertIncome = this.computeAnnualInvoicedConcertIncome();
@@ -214,6 +235,21 @@ export class AccountingComponent implements OnInit {
       .map(m => ({ value: m, label: this.formatMonth(m) }));
     this.selectedPeriod = this.periods[0]?.value || '';
     this.applyRouteContext();
+  }
+
+  openPendingEvent(id: string): void {
+    const event = this.events.find(e => e.id === id);
+    if (!event) return;
+    this.activeSection = 'pagamenti';
+    this.paymentTab = event.type === 'lesson' ? 'lezioni' : 'concerti';
+    this.selectedBandFilter = '';
+    this.concertViewMode = 'list';
+    if (this.expandedEventId !== id) this.toggleEventExpanded(event);
+    requestAnimationFrame(() => {
+      const row = this.host.nativeElement.querySelector<HTMLButtonElement>('.ev-head[aria-expanded="true"]');
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: 'center' });
+    });
   }
 
   // ─── Existing accounting getters ───────────────────────────────────────────
@@ -405,6 +441,14 @@ export class AccountingComponent implements OnInit {
     return 'Parziale';
   }
 
+  /** Icona associata allo stato pagamento: rende il badge leggibile anche senza colore */
+  paymentStatusIcon(eventId: string): string {
+    const state = this.paymentStatusClass(eventId);
+    if (state === 'status-paid') return 'ti-circle-check';
+    if (state === 'status-acconto') return 'ti-progress';
+    return 'ti-alert-circle';
+  }
+
   totalReceivedForEvent(eventId: string): number {
     return this.round2(this.paymentsForEvent(eventId).reduce((s, p) => s + this.effectiveReceivedAmount(p), 0));
   }
@@ -441,14 +485,62 @@ export class AccountingComponent implements OnInit {
       ivaPercent:   22,
       reimbursableExpenses: Math.max(0, Number((event.netFee || 0) - (event.grossFee || 0))),
       includeExpensesInInvoice: !this.eventExtraExpensesOutsideInvoice(event),
-      enpalsExempt: roleSetup?.inpsExempt === true || (this.enpalsExemptProfile && event.type !== 'dj_set'),
+      enpalsExempt: this.profileExemption(event),
       groupInvoiceNote: '',
-      cooperativeFeePercent: Number(roleSetup?.cooperativeFeePercent || 12),
-      cooperativeFixedFee: 0,
+      // Trattenute di legge cooperativa: n° componenti e località (il rimborso 46€ è solo fuori Comune)
+      componentCount: 1,
+      outsideResidenceComune: false,
       notes: ''
     };
     this.showPaymentForm = true;
     this.focusedEventId = event.id;
+    this.expandedEventId = event.id;
+    if (event.type !== 'lesson' && this.miniTaxEventId !== event.id) {
+      this.initMiniTaxForEvent(event);
+    }
+    if (event.type !== 'lesson') void this.resolveConcertComune(event);
+  }
+
+  setConcertOutside(value: boolean): void {
+    this.draft.outsideResidenceComune = value;
+    if (this.miniTaxEventId === this.draft.eventId) this.miniTaxDraft.outsideResidenceComune = value;
+  }
+
+  private async resolveConcertComune(event: EventDetail): Promise<void> {
+    const draft = this.draft;
+    const departure = localStorage.getItem('mm_homeBase')?.trim() || this.profileSnapshot?.homeBase?.trim();
+    const origin = departure || this.profileSnapshot?.residence?.trim();
+    this.comuneReference = departure ? 'il luogo di partenza' : 'la residenza';
+    const destination = event.address?.trim();
+    this.comuneStatus = 'manual';
+    if (!origin || !destination) return;
+    this.comuneStatus = 'pending';
+    const home = await this.addresses.municipalityKey(origin);
+    if (this.draft !== draft) return;
+    const venue = home ? await this.addresses.municipalityKey(destination) : null;
+    // Ignora risposte tardive se nel frattempo è stato aperto un altro incasso.
+    if (this.draft !== draft) return;
+    if (home && venue) this.setConcertOutside(home !== venue);
+    this.comuneStatus = home && venue ? 'automatic' : 'manual';
+  }
+
+  /** Espande o richiude l'evento con un solo click, preparando subito form pagamento e mini tool tasse */
+  toggleEventExpanded(event: EventDetail): void {
+    if (this.expandedEventId === event.id) {
+      this.closePaymentForm();
+      return;
+    }
+    this.expandedEventId = event.id;
+    if (event.type === 'lesson') {
+      this.openPaymentForm(event);
+      return;
+    }
+    if (this.isMonthlyConcert(event)) {
+      this.openMonthlyConcertPaymentForm(event, this.monthlySettlementForEvent(event.id));
+    } else {
+      this.openImmediateConcertPaymentForm(event);
+    }
+    this.initMiniTaxForEvent(event);
   }
 
   openImmediateConcertPaymentForm(event: EventDetail): void {
@@ -551,6 +643,8 @@ export class AccountingComponent implements OnInit {
   closePaymentForm(): void {
     this.showPaymentForm = false;
     this.focusedEventId = '';
+    this.expandedEventId = '';
+    this.miniTaxEventId = '';
     this.draft = this.emptyDraft();
   }
 
@@ -559,6 +653,11 @@ export class AccountingComponent implements OnInit {
       this.miniTaxEventId = '';
       return;
     }
+    this.initMiniTaxForEvent(event);
+  }
+
+  /** Prepara lo stato del mini tool tasse per l'evento appena aperto */
+  private initMiniTaxForEvent(event: EventDetail): void {
     this.miniTaxEventId = event.id;
     const roleSetup = this.getRoleSetupForEvent(event) || {};
     this.miniTaxDraft = {
@@ -570,12 +669,29 @@ export class AccountingComponent implements OnInit {
       irapPercent: Number(roleSetup?.irapPercent || 3.9),
       inailPercent: Number(roleSetup?.inailPercent || 0),
       cooperativeFeePercent: Number(roleSetup?.cooperativeFeePercent || 12),
-      cooperativeTaxPercent: Number(roleSetup?.cooperativeTaxPercent || 9.19)
+      cooperativeTaxPercent: Number(roleSetup?.cooperativeTaxPercent || 9.19),
+      // Parametri trattenute di legge per la modalità Cooperativa
+      componentCount: 1,
+      outsideResidenceComune: false,
+      enpalsExempt: this.profileExemption(event)
     };
+  }
+
+  /** Trattenute di legge (modalità Cooperativa) sul lordo del mini tool */
+  get miniTaxTrattenute(): ReturnType<AccountingComponent['computeTrattenute']> {
+    return this.computeTrattenute({
+      imponibile: Math.max(0, Number(this.miniTaxDraft.gross || 0)),
+      componentCount: this.miniTaxDraft.componentCount,
+      outsideResidenceComune: this.miniTaxDraft.outsideResidenceComune,
+      enpalsExempt: this.miniTaxDraft.enpalsExempt
+    });
   }
 
   get miniTaxCooperativeCosts(): number {
     if (this.miniTaxDraft.fiscalMode === 'piva') return 0;
+    // Modalità Cooperativa: trattenute di legge (IRAP + INPS/INAIL)
+    if (this.miniTaxDraft.fiscalMode === 'cooperativa') return this.miniTaxTrattenute.trattenuteTotal;
+    // Associazione: costo a percentuale come da configurazione
     const gross = Math.max(0, Number(this.miniTaxDraft.gross || 0));
     const fee = Math.max(0, Number(this.miniTaxDraft.cooperativeFeePercent || 0));
     const coopTax = Math.max(0, Number(this.miniTaxDraft.cooperativeTaxPercent || 0));
@@ -671,17 +787,33 @@ export class AccountingComponent implements OnInit {
     return amount + expenses;
   }
 
+  /** Ripartizione trattenute di legge per il pagamento cooperativa in corso */
+  get draftSerataTrattenute(): ReturnType<AccountingComponent['computeTrattenute']> {
+    return this.computeTrattenute({
+      imponibile: this.draftTaxableBase,
+      componentCount: this.draft.componentCount,
+      outsideResidenceComune: this.draft.outsideResidenceComune,
+      enpalsExempt: this.draft.enpalsExempt
+    });
+  }
+
   get draftCooperativeFeeAmount(): number {
     if (!this.isCooperativeManagedDraft()) return 0;
-    const base = Number(this.draft.receivedAmount || 0);
-    const percent = Math.max(0, Number(this.draft.cooperativeFeePercent || 0)) / 100;
-    const fixed = Math.max(0, Number(this.draft.cooperativeFixedFee || 0));
-    return this.round2(base * percent + fixed);
+    return this.draftSerataTrattenute.trattenuteTotal;
   }
 
   get draftCooperativeNetAmount(): number {
     if (!this.isCooperativeManagedDraft()) return Number(this.draft.receivedAmount || 0);
-    return this.round2(Math.max(0, Number(this.draft.receivedAmount || 0) - this.draftCooperativeFeeAmount));
+    return this.draftSerataTrattenute.netto;
+  }
+
+  /** Avviso se l'imponibile per componente è sotto il minimo fatturabile (60€ + IVA) */
+  get draftMinInvoiceWarning(): string {
+    if (!this.isCooperativeManagedDraft()) return '';
+    const imponibile = Number(this.draftTaxableBase || 0);
+    if (imponibile <= 0) return '';
+    const components = Math.max(1, Math.floor(Number(this.draft.componentCount || 1)));
+    return (imponibile / components) < 60 ? 'Attenzione: importo minimo fatturabile 60,00€ + IVA per persona.' : '';
   }
 
   get draftOutsideInvoiceDifference(): number {
@@ -711,42 +843,77 @@ export class AccountingComponent implements OnInit {
     return Math.max(0, this.invoiced5000Counter - 5000);
   }
 
+  /**
+   * Trattenute di legge sull'imponibile fatturato per prestazioni in cooperativa.
+   * - IRAP = imponibile × 3,90%
+   * - INPS/INAIL a componente = ((imponibile − IRAP) / n° componenti − rimborso 46€) × aliquota
+   *   aliquota 4,0122864% se esente INPS ex ENPALS, altrimenti 27,1030763%
+   * - Minimi: 2,40€ (esente) oppure 21,61€ (con versamento ex ENPALS)
+   * - Il rimborso forfettario di 46€ è proporzionale fino a 120€ di imponibile e si
+   *   applica solo quando la prestazione avviene fuori dal Comune di residenza.
+   */
+  private computeTrattenute(params: {
+    imponibile: number;
+    componentCount: number;
+    outsideResidenceComune: boolean;
+    enpalsExempt: boolean;
+  }): {
+    irap: number;
+    deductionPerComponent: number;
+    contributionPerComponent: number;
+    contributionTotal: number;
+    trattenuteTotal: number;
+    netto: number;
+  } {
+    const imponibile = Math.max(0, Number(params.imponibile || 0));
+    const components = Math.max(1, Math.floor(Number(params.componentCount || 1)));
+    const rate = params.enpalsExempt ? 0.040122864 : 0.271030763;
+    const min = params.enpalsExempt ? 2.4 : 21.61;
+
+    const irap = this.round2(imponibile * 0.039);
+    // Rimborso spese forfettario giornaliero: max 46€, proporzionale fino a 120€ di imponibile
+    const deductionPerComponent = !params.outsideResidenceComune
+      ? 0
+      : this.round2(Math.max(0, Math.min(46, imponibile >= 120 ? 46 : (imponibile / 120) * 46)));
+
+    const basePerComponent = ((imponibile - irap) / components) - deductionPerComponent;
+    const rawContribution = this.round2(Math.max(0, basePerComponent) * rate);
+    const contributionPerComponent = Math.max(min, rawContribution);
+    const contributionTotal = this.round2(contributionPerComponent * components);
+    const trattenuteTotal = this.round2(irap + contributionTotal);
+    const netto = this.round2(Math.max(0, imponibile - trattenuteTotal));
+    return { irap, deductionPerComponent, contributionPerComponent, contributionTotal, trattenuteTotal, netto };
+  }
+
+  // Il simulatore serata usa gli stessi parametri del calcolo cooperativa:
+  // l'esenzione ENPALS è l'inverso di "versamento ex ENPALS dovuto".
+  private serataTrattenuteParams() {
+    return {
+      imponibile: this.serataTaxInput.imponibile,
+      componentCount: this.serataTaxInput.componentCount,
+      outsideResidenceComune: this.serataTaxInput.outsideResidenceComune,
+      enpalsExempt: !this.serataTaxInput.exEnpalsRequired
+    };
+  }
+
   get serataIrap(): number {
-    return this.round2(this.serataTaxInput.imponibile * 0.039);
+    return this.computeTrattenute(this.serataTrattenuteParams()).irap;
   }
 
   get serataDeductionPerComponent(): number {
-    if (!this.serataTaxInput.outsideResidenceComune || this.serataTaxInput.deductionAlreadyUsedToday) return 0;
-    const proportional = this.serataTaxInput.imponibile >= 120
-      ? 46
-      : (this.serataTaxInput.imponibile / 120) * 46;
-    return this.round2(Math.max(0, Math.min(46, proportional)));
-  }
-
-  get serataContributionRate(): number {
-    return this.serataTaxInput.exEnpalsRequired ? 0.271030763 : 0.040122864;
-  }
-
-  get serataContributionMin(): number {
-    return this.serataTaxInput.exEnpalsRequired ? 21.61 : 2.4;
-  }
-
-  get serataContributionRawPerComponent(): number {
-    const components = Math.max(1, Number(this.serataTaxInput.componentCount || 1));
-    const basePerComponent = ((this.serataTaxInput.imponibile - this.serataIrap) / components) - this.serataDeductionPerComponent;
-    return this.round2(Math.max(0, basePerComponent) * this.serataContributionRate);
+    return this.computeTrattenute(this.serataTrattenuteParams()).deductionPerComponent;
   }
 
   get serataContributionPerComponent(): number {
-    return Math.max(this.serataContributionMin, this.serataContributionRawPerComponent);
+    return this.computeTrattenute(this.serataTrattenuteParams()).contributionPerComponent;
   }
 
   get serataContributionTotalBand(): number {
-    return this.round2(this.serataContributionPerComponent * Math.max(1, Number(this.serataTaxInput.componentCount || 1)));
+    return this.computeTrattenute(this.serataTrattenuteParams()).contributionTotal;
   }
 
   get serataTotalTaxesBand(): number {
-    return this.round2(this.serataIrap + this.serataContributionTotalBand);
+    return this.computeTrattenute(this.serataTrattenuteParams()).trattenuteTotal;
   }
 
   get serataImponibilePerComponent(): number {
@@ -798,6 +965,7 @@ export class AccountingComponent implements OnInit {
   }
 
   savePayment(): void {
+    if (this.draft.category === 'concerto' && this.isCooperativeManagedDraft() && this.comuneStatus === 'pending') return;
     if (!this.draft.receivedAmount || this.draft.receivedAmount <= 0) return;
     const outsideInvoiceDifference = this.draftOutsideInvoiceDifference;
     const outsideInvoiceNote = outsideInvoiceDifference > 0
@@ -828,8 +996,8 @@ export class AccountingComponent implements OnInit {
       enpalsExempt:    this.draft.enpalsExempt,
       groupInvoiceNote: this.draft.groupInvoiceNote,
       cooperativeManaged,
-      cooperativeFeePercent: cooperativeManaged ? Math.max(0, Number(this.draft.cooperativeFeePercent || 0)) : 0,
-      cooperativeFixedFee: cooperativeManaged ? Math.max(0, Number(this.draft.cooperativeFixedFee || 0)) : 0,
+      cooperativeFeePercent: 0,
+      cooperativeFixedFee: 0,
       cooperativeFeeAmount: cooperativeManaged ? this.draftCooperativeFeeAmount : 0,
       cooperativeNetAmount: cooperativeManaged ? this.draftCooperativeNetAmount : Number(this.draft.receivedAmount || 0),
       cooperativeSettlementState,
@@ -841,6 +1009,7 @@ export class AccountingComponent implements OnInit {
     };
     this.payments = [...this.payments, payment];
     localStorage.setItem('mm_service_payments', JSON.stringify(this.payments));
+    this.notices.emitAccountingBadge();
     this.closePaymentForm();
   }
 
@@ -855,6 +1024,7 @@ export class AccountingComponent implements OnInit {
       };
     });
     localStorage.setItem('mm_service_payments', JSON.stringify(this.payments));
+    this.notices.emitAccountingBadge();
   }
 
   /** Compatta le azioni cooperativa: segna regolato (usato nella vista a band) */
@@ -875,6 +1045,7 @@ export class AccountingComponent implements OnInit {
     if (!window.confirm('Eliminare questo pagamento?')) return;
     this.payments = this.payments.filter(p => p.id !== id);
     localStorage.setItem('mm_service_payments', JSON.stringify(this.payments));
+    this.notices.emitAccountingBadge();
   }
 
   // ─── Totali (tracciamento automatico pattuito / incassato / in attesa) ──────
@@ -1147,15 +1318,16 @@ export class AccountingComponent implements OnInit {
       }
       return;
     }
+    this.expandedConcertBandKey = this.normalizeBandKey(this.eventBandLabel(target)) || 'band-non-definita';
     if (paymentCadence === 'mensile') {
       this.openMonthlyConcertPaymentForm(target, monthlyAction === 'bonifico' ? 'bonifico' : 'acconto');
-      if (extraExpensesOutsideInvoice === '1') this.draft.includeExpensesInInvoice = false;
-      if (extraExpensesOutsideInvoice === '0') this.draft.includeExpensesInInvoice = true;
+    } else if (!paymentCadence && this.isMonthlyConcert(target)) {
+      this.openMonthlyConcertPaymentForm(target, this.monthlySettlementForEvent(target.id));
     } else {
       this.openImmediateConcertPaymentForm(target);
-      if (extraExpensesOutsideInvoice === '1') this.draft.includeExpensesInInvoice = false;
-      if (extraExpensesOutsideInvoice === '0') this.draft.includeExpensesInInvoice = true;
     }
+    if (extraExpensesOutsideInvoice === '1') this.draft.includeExpensesInInvoice = false;
+    if (extraExpensesOutsideInvoice === '0') this.draft.includeExpensesInInvoice = true;
   }
 
   saveBandMonthlyCredit(): void {
@@ -1361,12 +1533,8 @@ export class AccountingComponent implements OnInit {
     this.showAllMonthlyBonificoBands = !this.showAllMonthlyBonificoBands;
   }
 
-  private resolveEnpalsExemptionByRole(profile: any): boolean {
-    const roleSettings = profile?.roleSettings || {};
-    if (roleSettings?.musician && typeof roleSettings.musician.inpsExempt === 'boolean') {
-      return roleSettings.musician.inpsExempt === true;
-    }
-    return profile?.inpsExempt === true;
+  private profileExemption(event: EventDetail): boolean {
+    return (this.getRoleSetupForEvent(event)?.inpsExempt ?? this.profileSnapshot?.inpsExempt) === true;
   }
 
   private getRoleSetupForEvent(event: EventDetail): any {
@@ -1391,7 +1559,7 @@ export class AccountingComponent implements OnInit {
       agreedFee: 0, receivedAmount: 0,
       paymentType: 'saldo', paymentMethod: 'contanti', paymentMode: 'pattuito_extra',
       ivaPercent: 22, reimbursableExpenses: 0, includeExpensesInInvoice: false, enpalsExempt: false, groupInvoiceNote: '',
-      cooperativeFeePercent: 12, cooperativeFixedFee: 0, notes: ''
+      componentCount: 1, outsideResidenceComune: false, notes: ''
     };
   }
 
@@ -1405,7 +1573,10 @@ export class AccountingComponent implements OnInit {
       irapPercent: 3.9,
       inailPercent: 0,
       cooperativeFeePercent: 12,
-      cooperativeTaxPercent: 9.19
+      cooperativeTaxPercent: 9.19,
+      componentCount: 1,
+      outsideResidenceComune: false,
+      enpalsExempt: false
     };
   }
 }

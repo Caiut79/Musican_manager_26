@@ -18,7 +18,7 @@
       {{ confirmed ? 'Consenso già confermato' : 'Conferma consenso' }}
     </button>
     <div class="ok" *ngIf="confirmed">
-      ✓ Consenso registrato {{ acceptedAt ? ('il ' + (acceptedAt | date:'dd/MM/yyyy HH:mm')) : '' }}
+      <i class="ti ti-check" aria-hidden="true"></i> Consenso registrato {{ acceptedAt ? ('il ' + (acceptedAt | date:'dd/MM/yyyy HH:mm')) : '' }}
     </div>
   </div>
 </div>

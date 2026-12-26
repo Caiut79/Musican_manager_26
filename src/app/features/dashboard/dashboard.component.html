@@ -31,18 +31,18 @@
 </section>
 
 <div class="overdue-backdrop" *ngIf="showOverduePrompt">
-  <div class="overdue-modal" *ngIf="currentOverduePrompt as p" [class.is-monthly]="p.paymentCadence === 'mensile'">
+  <div class="overdue-modal" *ngIf="currentOverduePrompt as p" [class.is-monthly]="p.paymentCadence === 'mensile'" role="dialog" aria-modal="true" aria-labelledby="overdue-title">
     <div class="om-head">
       <div class="om-head-left">
         <div class="om-icon" [class.monthly]="p.paymentCadence === 'mensile'">
-          <i class="ti" [ngClass]="p.type === 'lesson' ? 'ti-school' : (p.paymentCadence === 'mensile' ? 'ti-calendar-dollar' : 'ti-cash')"></i>
+          <i class="ti" [ngClass]="p.type === 'lesson' ? 'ti-school' : (p.paymentCadence === 'mensile' ? 'ti-calendar-dollar' : 'ti-cash')" aria-hidden="true"></i>
         </div>
         <div class="om-head-text">
-          <div class="om-title">{{ p.type === 'lesson' ? 'Lezione conclusa' : 'Evento scaduto' }}</div>
+          <div class="om-title" id="overdue-title">{{ p.type === 'lesson' ? 'Lezione conclusa' : 'Evento scaduto' }}</div>
           <div class="om-sub">{{ formatDate(p.date) }} • {{ p.title }}</div>
         </div>
       </div>
-      <button type="button" class="om-close" (click)="closeOverduePrompt()">✕</button>
+      <button type="button" class="om-close" aria-label="Chiudi" (click)="closeOverduePrompt()"><i class="ti ti-x" aria-hidden="true"></i></button>
     </div>
 
     <div class="om-body">
@@ -152,9 +152,9 @@
       <div class="cal-header">
         <h2 class="card-title">Calendario Eventi</h2>
         <div class="cal-nav-group">
-          <button type="button" class="btn-nav" (click)="prevMonth()">‹</button>
+          <button type="button" class="btn-nav" aria-label="Mese precedente" (click)="prevMonth()">‹</button>
           <span class="month-label">{{ monthLabel }}</span>
-          <button type="button" class="btn-nav" (click)="nextMonth()">›</button>
+          <button type="button" class="btn-nav" aria-label="Mese successivo" (click)="nextMonth()">›</button>
           <button type="button" class="btn-oggi" (click)="goToday()">Oggi</button>
         </div>
       </div>
@@ -171,12 +171,18 @@
                *ngFor="let c of week; trackBy: trackByDate"
                [class.out-month]="!c.currentMonth"
                [class.is-today]="c.date === today"
-               (click)="openCreatePicker(c)">
+               (click)="openCreatePicker(c)"
+               (keydown.enter)="openCreatePicker(c)"
+               role="button"
+               tabindex="0">
             <span class="cal-day-num">{{ c.day }}</span>
             <div class="cal-chips">
               <span class="cal-chip" *ngFor="let e of c.events.slice(0, 2); trackBy: trackByEventId"
                     [ngClass]="chipClasses(e).concat(e.date < today ? 'past-event' : '')"
-                    (click)="openEventDetail(e.id, $event)">
+                    (click)="openEventDetail(e.id, $event)"
+                    (keydown.enter)="openEventDetail(e.id, $event)"
+                    role="button"
+                    tabindex="0">
               <span class="cal-chip-title">{{ e.title }}</span>
               <span class="cal-chip-sub" *ngIf="eventGroupLabel(e)">{{ eventGroupLabel(e) }}</span>
             </span>
@@ -215,9 +221,9 @@
           <span class="nsh-label">PAGAMENTI DA CONFERMARE</span>
           <span class="nsh-badge">{{ unpaidAlerts.length }}</span>
         </div>
-        <div class="notif-item notif-pay" *ngFor="let a of unpaidAlerts; trackBy: trackById" (click)="openUnpaidAlert(a)">
+        <div class="notif-item notif-pay" *ngFor="let a of unpaidAlerts; trackBy: trackById" (click)="openUnpaidAlert(a)" (keydown.enter)="openUnpaidAlert(a)" role="button" tabindex="0">
           <div class="ni-icon-wrap ni-orange">
-            <i class="ti ti-currency-euro"></i>
+            <i class="ti ti-currency-euro" aria-hidden="true"></i>
           </div>
           <div class="ni-body">
             <div class="ni-title">{{ a.title }}</div>
@@ -234,9 +240,10 @@
           <span class="nsh-label">SALDO IN ATTESA</span>
           <span class="nsh-badge ni-blue-badge">{{ pendingBalanceAlerts.length }}</span>
         </div>
-        <div class="notif-item notif-pay" *ngFor="let a of pendingBalanceAlerts; trackBy: trackById" (click)="go('/accounting')">
+        <a class="notif-item notif-pay" *ngFor="let a of pendingBalanceAlerts; trackBy: trackById"
+           routerLink="/accounting" [queryParams]="{ eventId: a.id, source: 'dashboard' }">
           <div class="ni-icon-wrap ni-blue">
-            <i class="ti ti-clock-dollar"></i>
+            <i class="ti ti-clock-dollar" aria-hidden="true"></i>
           </div>
           <div class="ni-body">
             <div class="ni-title">{{ a.title }}</div>
@@ -247,7 +254,7 @@
             <div class="ni-sub">Per: {{ a.counterpart }}</div>
           </div>
           <span class="ni-tag tag-acconto">Acconto</span>
-        </div>
+        </a>
       </div>
 
       <!-- Notifiche standard -->
@@ -257,7 +264,7 @@
       </div>
 
       <div class="empty-state" *ngIf="notifications.length === 0 && unpaidAlerts.length === 0 && pendingBalanceAlerts.length === 0">
-        <span>🔔</span>
+        <i class="ti ti-bell empty-icon" aria-hidden="true"></i>
         <p>Nessuna notifica</p>
       </div>
 
@@ -265,7 +272,7 @@
            *ngFor="let n of notifications; let first = first; trackBy: trackById"
            [class.notif-highlight]="!n.read && first">
         <div class="ni-icon-wrap" [ngClass]="notifIconClass(n.type)">
-          <span>📣</span>
+          <i class="ti ti-bell" aria-hidden="true"></i>
         </div>
         <div class="ni-body">
           <div class="ni-title">{{ n.title }}</div>
@@ -286,25 +293,26 @@
 
 <!-- ══════════════════════════════════════════ MODALE DETTAGLIO EVENTO -->
 <div class="detail-backdrop" *ngIf="showEventDetail" (mousedown)="onBackdropMouseDown($event)" (click)="onEventDetailBackdropClick()">
-  <div class="detail-modal" (click)="$event.stopPropagation()" *ngIf="selectedEventFull">
+  <div class="detail-modal" (click)="$event.stopPropagation()" *ngIf="selectedEventFull"
+       [class.concert-sheet]="selectedEventFull.type === 'concert'" role="dialog" aria-modal="true" aria-labelledby="dashboard-detail-title">
 
     <!-- HEADER -->
     <div class="dm-header">
       <div class="dm-kicker">
         <span class="com-type-inline" [ngClass]="selectedEventFull.type">{{ detailTypeLabel(selectedEventFull.type) }}</span>
         <span class="com-type-inline" [ngClass]="selectedEventFull.status">{{ detailStatusLabel(selectedEventFull.status) }}</span>
-        <span class="com-type-inline" [ngClass]="paymentStatusClass(selectedEventFull.paymentStatus)">
+        <span *ngIf="selectedEventFull.type !== 'concert' || editMode" class="com-type-inline" [ngClass]="paymentStatusClass(selectedEventFull.paymentStatus)">
           {{ paymentStatusLabel(selectedEventFull.paymentStatus) }}
         </span>
       </div>
       <div class="dm-title-row">
-        <h2 class="dm-title">{{ selectedEventFull.title }}</h2>
-        <button type="button" class="dm-close-btn" (click)="closeEventDetail()">✕</button>
+        <h2 class="dm-title" id="dashboard-detail-title">{{ selectedEventFull.title }}</h2>
+        <button type="button" class="dm-close-btn" aria-label="Chiudi dettaglio evento" (click)="closeEventDetail()"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
       <div class="dm-date-row">
-        <span><i class="ti ti-calendar-event"></i> {{ detailFormatDate(selectedEventFull.date) }}</span>
+        <span><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ detailFormatDate(selectedEventFull.date) }}</span>
         <span *ngIf="selectedEventFull.timeStart">
-          <i class="ti ti-clock"></i> {{ selectedEventFull.timeStart }}<span *ngIf="selectedEventFull.timeEnd"> - {{ selectedEventFull.timeEnd }}</span>
+          <i class="ti ti-clock" aria-hidden="true"></i> {{ selectedEventFull.timeStart }}<span *ngIf="selectedEventFull.timeEnd"> - {{ selectedEventFull.timeEnd }}</span>
         </span>
       </div>
     </div>
@@ -313,15 +321,16 @@
     <div class="dm-body" *ngIf="!editMode">
       <div class="detail-grid">
         <div class="detail-row" *ngIf="selectedEventFull.venue || selectedEventFull.address">
-          <span class="dr-label">Location</span>
+          <span class="dr-label">{{ selectedEventFull.type === 'concert' ? 'Luogo' : 'Location' }}</span>
           <span class="dr-value">
             {{ selectedEventFull.venue || '' }}
             <span *ngIf="selectedEventFull.venue && selectedEventFull.address"> · </span>
             {{ selectedEventFull.address || '' }}
           </span>
+          <ng-container *ngIf="selectedEventFull.type === 'concert'" [ngTemplateOutlet]="mapLinks"></ng-container>
         </div>
 
-        <div class="detail-row" *ngIf="selectedEventFull.grossFee > 0 || selectedEventFull.netFee > 0">
+        <div class="detail-row concert-money" *ngIf="selectedEventFull.grossFee > 0 || selectedEventFull.netFee > 0">
           <span class="dr-label">Compenso</span>
           <span class="dr-value">
             <span *ngIf="selectedEventFull.grossFee > 0">{{ selectedEventFull.grossFee | currency:'EUR':'symbol':'1.0-0' }} lordo</span>
@@ -334,11 +343,11 @@
         </div>
 
         <!-- Stato incasso compenso -->
-        <div class="detail-row">
+        <div class="detail-row concert-money">
           <span class="dr-label">Incasso</span>
           <span class="dr-value">
             <span class="pay-badge" [ngClass]="paymentStatusClass(selectedEventFull.paymentStatus)">
-              <i class="ti" [ngClass]="paymentStatusIcon(selectedEventFull.paymentStatus)"></i>
+              <i class="ti" [ngClass]="paymentStatusIcon(selectedEventFull.paymentStatus)" aria-hidden="true"></i>
               {{ paymentStatusLabel(selectedEventFull.paymentStatus) }}
             </span>
             <span class="pay-meta" *ngIf="selectedEventFull.receivedAmount && selectedEventFull.receivedAmount > 0">
@@ -370,11 +379,14 @@
         </div>
       </div>
 
-      <div class="detail-nav" *ngIf="selectedEventFull.venue || selectedEventFull.address">
-        <button type="button" class="nav-btn waze" (click)="detailOpenNav('waze')"><i class="ti ti-brand-waze"></i> Waze</button>
-        <button type="button" class="nav-btn gmaps" (click)="detailOpenNav('google')"><i class="ti ti-map-2"></i> Google Maps</button>
-        <button type="button" class="nav-btn amaps" (click)="detailOpenNav('apple')"><i class="ti ti-brand-apple"></i> Apple Maps</button>
+      <ng-container *ngIf="selectedEventFull.type !== 'concert' && (selectedEventFull.venue || selectedEventFull.address)" [ngTemplateOutlet]="mapLinks"></ng-container>
+      <ng-template #mapLinks>
+      <div class="detail-nav" role="group" aria-label="Indicazioni stradali">
+        <button type="button" class="nav-btn waze" (click)="detailOpenNav('waze')"><i class="ti ti-brand-waze" aria-hidden="true"></i> Waze</button>
+        <button type="button" class="nav-btn gmaps" (click)="detailOpenNav('google')"><i class="ti ti-map-2" aria-hidden="true"></i> Google Maps</button>
+        <button type="button" class="nav-btn amaps" (click)="detailOpenNav('apple')"><i class="ti ti-brand-apple" aria-hidden="true"></i> Apple Maps</button>
       </div>
+      </ng-template>
     </div>
 
     <!-- ===== MODALITÀ MODIFICA ===== -->
@@ -410,10 +422,7 @@
           Locale / Venue
           <input type="text" formControlName="venue">
         </label>
-        <label>
-          Indirizzo
-          <input type="text" formControlName="address">
-        </label>
+        <app-event-place-field [group]="detailForm"></app-event-place-field>
         <label>
           Compenso lordo (€)
           <input type="number" formControlName="grossFee" min="0" step="10">
@@ -426,8 +435,8 @@
         <label class="dfg-full">
           Tipo compenso
           <select formControlName="compensoType" (change)="onDetailCompensoTypeChange()">
-            <option value="fuori_fattura">💵 Fuori fattura (contanti/privato)</option>
-            <option value="in_fattura">🧾 In fattura</option>
+            <option value="fuori_fattura">Fuori fattura (contanti/privato)</option>
+            <option value="in_fattura">In fattura</option>
           </select>
         </label>
 
@@ -470,13 +479,13 @@
       <div class="detail-band-section">
         <div class="band-header-row">
           <span class="bh-label">Formazione / Band</span>
-          <button type="button" class="bh-add" (click)="addDetailBandMember()"><i class="ti ti-plus"></i> Aggiungi musicista</button>
+          <button type="button" class="bh-add" (click)="addDetailBandMember()"><i class="ti ti-plus" aria-hidden="true"></i> Aggiungi musicista</button>
         </div>
         <div class="band-list-form" [formArrayName]="'band'">
           <div class="band-member-row" *ngFor="let m of detailBandArray.controls; index as i; trackBy: trackByIndex" [formGroupName]="i">
             <label>Nome<input type="text" formControlName="name" placeholder="Nome musicista"></label>
             <label>Strumento<input type="text" formControlName="instrument" placeholder="Strumento"></label>
-            <button type="button" class="btn-remove-small" (click)="removeDetailBandMember(i)" title="Rimuovi">✕</button>
+            <button type="button" class="btn-remove-small" (click)="removeDetailBandMember(i)" title="Rimuovi" aria-label="Rimuovi musicista"><i class="ti ti-x" aria-hidden="true"></i></button>
           </div>
         </div>
         <p class="band-empty-hint" *ngIf="detailBandArray.length === 0">Nessun musicista aggiunto. Puoi aggiungerli quando vuoi.</p>
@@ -486,16 +495,16 @@
     <!-- ===== BARRA AZIONI SEMPRE VISIBILE ===== -->
     <div class="dm-footer">
       <div class="dm-actions-left">
-        <button type="button" class="btn-danger" *ngIf="!editMode" (click)="deleteDetailEvent()"><i class="ti ti-trash"></i> Elimina</button>
+        <button type="button" class="btn-danger" *ngIf="!editMode" (click)="deleteDetailEvent()"><i class="ti ti-trash" aria-hidden="true"></i> Elimina</button>
       </div>
       <div class="dm-actions-right">
         <ng-container *ngIf="!editMode">
           <button type="button" class="btn-ghost" (click)="closeEventDetail()">Chiudi</button>
-          <button type="button" class="btn-primary" (click)="toggleEdit()"><i class="ti ti-pencil"></i> Modifica</button>
+          <button type="button" class="btn-primary" (click)="toggleEdit()"><i class="ti ti-pencil" aria-hidden="true"></i> Modifica</button>
         </ng-container>
         <ng-container *ngIf="editMode">
           <button type="button" class="btn-ghost" (click)="toggleEdit()">Annulla modifiche</button>
-          <button type="button" class="btn-primary" (click)="saveDetail()"><i class="ti ti-device-floppy"></i> Salva modifiche</button>
+          <button type="button" class="btn-primary" (click)="saveDetail()"><i class="ti ti-device-floppy" aria-hidden="true"></i> Salva modifiche</button>
         </ng-container>
       </div>
     </div>
@@ -504,20 +513,20 @@
 
 <!-- ══════════════════════════════════════════ POP-UP NUOVO EVENTO -->
 <div class="detail-backdrop" *ngIf="showCreateEvent" (mousedown)="onBackdropMouseDown($event)" (click)="onCreateBackdropClick()">
-  <div class="detail-modal ce-modal" (click)="$event.stopPropagation()">
+  <div class="detail-modal ce-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="dashboard-create-title">
 
     <!-- HEADER -->
     <div class="dm-header">
       <div class="dm-kicker">
         <span class="ce-pill">
-          <i class="ti" [ngClass]="draft.kind === 'lesson' ? 'ti-school' : (draft.kind === 'dj_set' ? 'ti-disc' : 'ti-music')"></i>
+          <i class="ti" [ngClass]="draft.kind === 'lesson' ? 'ti-school' : (draft.kind === 'dj_set' ? 'ti-disc' : 'ti-music')" aria-hidden="true"></i>
           {{ draft.kind === 'lesson' ? 'Nuova lezione' : (draft.kind === 'dj_set' ? 'Nuovo DJ set' : 'Nuovo concerto') }}
         </span>
-        <span class="ce-date-chip"><i class="ti ti-calendar-event"></i> {{ formatDayLabel(selectedDate || today) }}</span>
+        <span class="ce-date-chip"><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ formatDayLabel(selectedDate || today) }}</span>
       </div>
       <div class="dm-title-row">
-        <h2 class="dm-title">Inserisci evento</h2>
-        <button type="button" class="dm-close-btn" (click)="closeCreatePicker()">✕</button>
+        <h2 class="dm-title" id="dashboard-create-title">Inserisci evento</h2>
+        <button type="button" class="dm-close-btn" aria-label="Chiudi" (click)="closeCreatePicker()"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
     </div>
 
@@ -525,9 +534,9 @@
     <div class="dm-body">
       <!-- Tipo evento -->
       <div class="ce-segmented">
-        <button *ngIf="isMusicianProfile" type="button" class="ce-seg" [class.active]="draft.kind === 'concert'" (click)="chooseCreate('concert')"><i class="ti ti-music"></i> Concerto</button>
-        <button *ngIf="isDjProfile"       type="button" class="ce-seg" [class.active]="draft.kind === 'dj_set'"  (click)="chooseCreate('dj_set')"><i class="ti ti-disc"></i> DJ Set</button>
-        <button *ngIf="isTeacherProfile"  type="button" class="ce-seg" [class.active]="draft.kind === 'lesson'"  (click)="chooseCreate('lesson')"><i class="ti ti-school"></i> Lezione</button>
+        <button *ngIf="isMusicianProfile" type="button" class="ce-seg" [class.active]="draft.kind === 'concert'" (click)="chooseCreate('concert')"><i class="ti ti-music" aria-hidden="true"></i> Concerto</button>
+        <button *ngIf="isDjProfile"       type="button" class="ce-seg" [class.active]="draft.kind === 'dj_set'"  (click)="chooseCreate('dj_set')"><i class="ti ti-disc" aria-hidden="true"></i> DJ Set</button>
+        <button *ngIf="isTeacherProfile"  type="button" class="ce-seg" [class.active]="draft.kind === 'lesson'"  (click)="chooseCreate('lesson')"><i class="ti ti-school" aria-hidden="true"></i> Lezione</button>
       </div>
 
       <div class="ce-grid">
@@ -606,7 +615,7 @@
         <div class="ce-span2 ce-field">
           <span>Indirizzo</span>
           <div class="ce-address">
-            <input type="text" [(ngModel)]="draft.address" placeholder="Indirizzo"
+            <input type="text" [(ngModel)]="draft.address" placeholder="Indirizzo" aria-label="Indirizzo"
               (focus)="onDraftAddressFocus()"
               (input)="onDraftAddressInput($any($event.target).value)"
               (blur)="onDraftAddressBlur()">
@@ -614,13 +623,13 @@
               <button type="button" *ngFor="let item of addressSuggestions; trackBy: trackByIndex" (mousedown)="selectDraftAddressSuggestion(item)">{{ item }}</button>
             </div>
           </div>
-          <button type="button" class="ce-link-btn" (click)="launchExpenseCalculatorFromDraft()"><i class="ti ti-route"></i> Calcola spese</button>
+          <button type="button" class="ce-link-btn" (click)="launchExpenseCalculatorFromDraft()"><i class="ti ti-route" aria-hidden="true"></i> Calcola spese</button>
         </div>
       </div>
 
       <!-- Sezione compenso -->
       <div class="ce-compenso">
-        <div class="ce-compenso-title"><i class="ti ti-cash"></i> Compenso</div>
+        <div class="ce-compenso-title"><i class="ti ti-cash" aria-hidden="true"></i> Compenso</div>
         <div class="ce-grid">
           <label>Lordo (€)
             <input type="number" min="0" [(ngModel)]="draft.grossFee">
@@ -630,8 +639,8 @@
           </label>
           <label class="ce-span2">Tipo
             <select [(ngModel)]="draft.compensoType" (ngModelChange)="onDraftCompensoTypeChange()">
-              <option value="fuori_fattura">💵 Fuori fattura (contanti/privato)</option>
-              <option value="in_fattura">🧾 In fattura</option>
+              <option value="fuori_fattura">Fuori fattura (contanti/privato)</option>
+              <option value="in_fattura">In fattura</option>
             </select>
           </label>
           <label>Stato incasso
@@ -649,7 +658,7 @@
           </label>
         </div>
         <p class="ce-hint" *ngIf="draft.compensoType === 'in_fattura' && draft.paymentStatus === 'da_incassare'">
-          <i class="ti ti-info-circle"></i>
+          <i class="ti ti-info-circle" aria-hidden="true"></i>
           Fattura predisposta, in attesa del pagamento. Segna "Incassato" quando il netto arriva sul conto.
         </p>
       </div>
@@ -663,12 +672,12 @@
 
       <!-- Eventi già in agenda quel giorno -->
       <div class="ce-existing" *ngIf="eventsForSelectedDate().length">
-        <div class="ce-existing-title"><i class="ti ti-calendar-event"></i> Già in agenda il {{ formatDayLabel(selectedDate || today) }}</div>
-        <div class="ce-existing-row" *ngFor="let ev of eventsForSelectedDate(); trackBy: trackByEventId" (click)="openEventDetail(ev.id, $event)">
+        <div class="ce-existing-title"><i class="ti ti-calendar-event" aria-hidden="true"></i> Già in agenda il {{ formatDayLabel(selectedDate || today) }}</div>
+        <div class="ce-existing-row" *ngFor="let ev of eventsForSelectedDate(); trackBy: trackByEventId" (click)="openEventDetail(ev.id, $event)" (keydown.enter)="openEventDetail(ev.id, $event)" role="button" tabindex="0">
           <span class="ce-existing-dot" [ngClass]="chipClasses(ev)"></span>
           <span class="ce-existing-name">{{ ev.title }} • {{ ev.timeStart || 'orario libero' }}</span>
           <span class="pay-badge sm" [ngClass]="paymentStatusClass(ev.paymentStatus)">{{ paymentStatusLabel(ev.paymentStatus) }}</span>
-          <button type="button" class="ce-existing-del" (click)="deleteEventFromDashboard(ev.id); $event.stopPropagation()" title="Elimina" aria-label="Elimina evento"><i class="ti ti-trash"></i></button>
+          <button type="button" class="ce-existing-del" (click)="deleteEventQuick(ev.id); $event.stopPropagation()" title="Elimina" aria-label="Elimina evento"><i class="ti ti-trash" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>
@@ -677,12 +686,23 @@
     <div class="dm-footer">
       <div class="dm-actions-left">
         <span class="ce-error" *ngIf="quickCreateError">{{ quickCreateError }}</span>
-        <span class="ce-ok" *ngIf="quickCreateDone">✓ {{ quickCreateLabel }}</span>
+        <span class="ce-ok" *ngIf="quickCreateDone"><i class="ti ti-check" aria-hidden="true"></i> {{ quickCreateLabel }}</span>
       </div>
       <div class="dm-actions-right">
         <button type="button" class="btn-ghost" (click)="closeCreatePicker()">Annulla</button>
-        <button type="button" class="btn-primary" (click)="saveQuickCreate()"><i class="ti ti-device-floppy"></i> Salva evento</button>
+        <button type="button" class="btn-primary" (click)="saveQuickCreate()"><i class="ti ti-device-floppy" aria-hidden="true"></i> Salva evento</button>
       </div>
     </div>
   </div>
 </div>
+
+<!-- Modale di conferma eliminazione evento (stesso stile dell'Agenda) -->
+<app-confirm-dialog
+  [open]="deleteConfirm.open"
+  title="Eliminare evento"
+  [message]="'Vuoi eliminare <strong>' + deleteConfirm.label + '</strong>?'"
+  hint="Evento, concerto o lezione collegati verranno rimossi dalle viste attive e dai report."
+  confirmLabel="Elimina"
+  (confirmed)="confirmDeleteEvent()"
+  (cancelled)="cancelDeleteEvent()">
+</app-confirm-dialog>

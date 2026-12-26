@@ -73,11 +73,11 @@
       </div>
       <div class="gcal-wipe-stat stat-past">
         <span class="ws-num">{{ wipeStats.beforePast }}</span>
-        <span class="ws-label">🗓️  PASSATI (verranno cancellati)</span>
+        <span class="ws-label"><i class="ti ti-calendar" aria-hidden="true"></i> PASSATI (verranno cancellati)</span>
       </div>
       <div class="gcal-wipe-stat stat-future">
         <span class="ws-num">{{ wipeStats.beforeFuture }}</span>
-        <span class="ws-label">🔮 OGGI + FUTURO (restano)</span>
+        <span class="ws-label"><i class="ti ti-sparkles" aria-hidden="true"></i> OGGI + FUTURO (restano)</span>
       </div>
     </div>
 
@@ -87,13 +87,14 @@
         class="btn-primary btn-wipe-past"
         (click)="onWipePastEventsClick()"
         [disabled]="wipeRunning || wipeStats.beforePast === 0">
-        {{ wipeRunning ? 'Pulizia in corso…' : '🧹  Pulisci Passato' }}
+        <i class="ti ti-brush" aria-hidden="true"></i>
+        {{ wipeRunning ? 'Pulizia in corso…' : 'Pulisci Passato' }}
       </button>
       <p class="gcal-wipe-hint" *ngIf="wipeStats.beforePast === 0 && !wipeMessage">
-        🎉 Nessun evento passato da pulire. Le liste sono già ordinate da oggi in poi.
+        <i class="ti ti-confetti" aria-hidden="true"></i> Nessun evento passato da pulire. Le liste sono già ordinate da oggi in poi.
       </p>
       <p class="gcal-wipe-hint" *ngIf="wipeStats.beforePast > 0 && !wipeMessage">
-        💾 Prima della cancellazione viene creato un <strong>backup completo</strong> degli eventi e pagamenti
+        <i class="ti ti-device-floppy" aria-hidden="true"></i> Prima della cancellazione viene creato un <strong>backup completo</strong> degli eventi e pagamenti
         in una chiave <code>localStorage</code> (si può ripristinare in 30 secondi in caso di ripensamenti).
       </p>
     </div>
@@ -142,25 +143,25 @@
     </header>
 
     <div class="dedup-block dedup-local-block">
-      <h4 class="dedup-block-title">💾 Locale — Memoria Browser</h4>
+      <h4 class="dedup-block-title"><i class="ti ti-device-floppy" aria-hidden="true"></i> Locale — Memoria Browser</h4>
       <div class="gcal-dedup-stats">
         <div class="gcal-dedup-stat stat-total">
           <span class="ds-num">{{ dedupStats.totalEvents }}</span>
-          <span class="ds-label">📦 Eventi totali (App)</span>
+          <span class="ds-label"><i class="ti ti-box" aria-hidden="true"></i> Eventi totali (App)</span>
         </div>
         <div class="gcal-dedup-stat stat-groups" [class.has-dup]="dedupStats.duplicateGroupsCount > 0">
           <span class="ds-num">{{ dedupStats.duplicateGroupsCount }}</span>
-          <span class="ds-label">🔍 Gruppi duplicati</span>
+          <span class="ds-label"><i class="ti ti-search" aria-hidden="true"></i> Gruppi duplicati</span>
         </div>
         <div class="gcal-dedup-stat stat-superf" [class.has-dup]="dedupStats.duplicateEventsCount > 0">
           <span class="ds-num">{{ dedupStats.duplicateEventsCount }}</span>
-          <span class="ds-label">🗑️ Superflui (N-1)</span>
+          <span class="ds-label"><i class="ti ti-trash" aria-hidden="true"></i> Superflui (N-1)</span>
         </div>
       </div>
 
       <ng-container *ngIf="dedupStats.groups.length > 0 && !dedupMessage">
         <div class="gcal-dedup-samples">
-          <p class="gcal-dedup-samples-title">💡 Anteprima gruppi (solo app):</p>
+          <p class="gcal-dedup-samples-title"><i class="ti ti-bulb" aria-hidden="true"></i> Anteprima gruppi (solo app):</p>
           <ul class="gcal-dedup-samples-list">
             <li class="gcal-dedup-sample" *ngFor="let g of dedupStats.groups">
               <span class="dup-count" [class.dup-low]="g.count <= 2">×{{ g.count }}</span>
@@ -177,13 +178,14 @@
           class="btn-primary btn-dedup-events"
           (click)="onDedupEventsClick()"
           [disabled]="dedupRunning || dedupStats.duplicateEventsCount === 0">
-          {{ dedupRunning ? 'Deduplica in corso…' : '🧬  Deduplica eventi locali' }}
+          <i class="ti ti-dna" aria-hidden="true"></i>
+          {{ dedupRunning ? 'Deduplica in corso…' : 'Deduplica eventi locali' }}
         </button>
         <p class="gcal-dedup-hint" *ngIf="dedupStats.duplicateEventsCount === 0 && !dedupMessage">
-          🎉 Nessun duplicato locale. Il calendario in App è già pulito.
+          <i class="ti ti-confetti" aria-hidden="true"></i> Nessun duplicato locale. Il calendario in App è già pulito.
         </p>
         <p class="gcal-dedup-hint" *ngIf="dedupStats.duplicateEventsCount > 0 && !dedupMessage">
-          💾 Backup automatico <code>mm_backup_pre_dedup_*</code>.
+          <i class="ti ti-device-floppy" aria-hidden="true"></i> Backup automatico <code>mm_backup_pre_dedup_*</code>.
         </p>
       </div>
 
@@ -222,10 +224,10 @@
       </div>
       <div class="gcal-reset-head-copy">
         <h3 class="gcal-reset-title gcal-reset-title--danger">
-          💥 Svuota EVENTI LOCALI — Ricomincia da ZERO
+          <i class="ti ti-bomb" aria-hidden="true"></i> Svuota EVENTI LOCALI — Ricomincia da ZERO
         </h3>
         <p class="gcal-reset-subtitle gcal-reset-subtitle--danger">
-          <strong>⚠️ QUI CANCELLIAMO VERAMENTE i tuoi eventi!</strong>
+          <strong><i class="ti ti-alert-triangle" aria-hidden="true"></i> QUI CANCELLIAMO VERAMENTE i tuoi eventi!</strong>
           Usalo quando vuoi <strong>buttare via TUTTI gli eventi</strong> e ricominciare
           completamente pulito. Prima di qualsiasi cosa, ti scarichiamo un
           <strong>FILE JSON BACKUP completo</strong> nella cartella Download (SALVALO! È la tua rete di sicurezza).
@@ -237,31 +239,32 @@
     <div class="gcal-reset-stats">
       <div class="gcal-reset-stat stat-events">
         <span class="rs-num">{{ wipeEventsVeroStats.eventsBefore }}</span>
-        <span class="rs-label">📅 Eventi locali TROVATI</span>
+        <span class="rs-label"><i class="ti ti-calendar-event" aria-hidden="true"></i> Eventi locali TROVATI</span>
       </div>
       <div class="gcal-reset-stat gcal-reset-stat--danger">
         <span class="rs-num">{{ wipeEventsVeroStats.eventsDeleted }}</span>
-        <span class="rs-label">🗑️ Eventi CHE VERRANNO CANCELLATI</span>
+        <span class="rs-label"><i class="ti ti-trash" aria-hidden="true"></i> Eventi CHE VERRANNO CANCELLATI</span>
       </div>
       <div class="gcal-reset-stat stat-zero gcal-reset-stat--safe"
            [ngClass]="{'stat-events': wipeSafetyKeepFuture}">
         <span class="rs-num">{{ wipeEventsVeroStats.eventsKeptFuture }}</span>
-        <span class="rs-label">🟩 Eventi CHE VERRANNO MANTENUTI (>= OGGI)</span>
+        <span class="rs-label"><i class="ti ti-square" aria-hidden="true"></i> Eventi CHE VERRANNO MANTENUTI (>= OGGI)</span>
       </div>
     </div>
     <div class="gcal-reset-stats gcal-reset-stats--spaced">
       <div class="gcal-reset-stat stat-pay">
         <span class="rs-num">{{ wipeEventsVeroStats.paymentsBefore }}</span>
-        <span class="rs-label">💶 Pagamenti trovati</span>
+        <span class="rs-label"><i class="ti ti-currency-euro" aria-hidden="true"></i> Pagamenti trovati</span>
       </div>
       <div class="gcal-reset-stat"
            [style.border-color]="wipeSafetyKeepPayments ? '#dcfce7' : '#fee2e2'"
            [style.background]="wipeSafetyKeepPayments ? '#f0fdf4' : '#fef2f2'">
         <span class="rs-num" [style.color]="wipeSafetyKeepPayments ? '#15803d' : '#dc2626'">
-          {{ wipeSafetyKeepPayments ? '✅ TUTTI' : wipeEventsVeroStats.paymentsDeleted }}
+          <ng-container *ngIf="wipeSafetyKeepPayments; else payCount"><i class="ti ti-check" aria-hidden="true"></i> TUTTI</ng-container>
+          <ng-template #payCount>{{ wipeEventsVeroStats.paymentsDeleted }}</ng-template>
         </span>
         <span class="rs-label" [style.color]="wipeSafetyKeepPayments ? '#166534' : '#b91c1c'">
-          💰 Storico pagamenti: {{ wipeSafetyKeepPayments ? 'MANTENUTO (consigliato!)' : 'CANCELLATO (pericolo!)' }}
+          <i class="ti ti-coins" aria-hidden="true"></i> Storico pagamenti: {{ wipeSafetyKeepPayments ? 'MANTENUTO (consigliato!)' : 'CANCELLATO (pericolo!)' }}
         </span>
       </div>
     </div>
@@ -269,7 +272,7 @@
     <!-- 3 CHECKBOX SAFETY -->
     <div class="wipe-safety-form">
       <h5 class="wipe-safety-form-title">
-        🛟 LIVELLO 1: Attiva questi toggle prima di continuare
+        <i class="ti ti-lifebuoy" aria-hidden="true"></i> LIVELLO 1: Attiva questi toggle prima di continuare
       </h5>
 
       <label class="wipe-safety-check wipe-safety-check--main"
@@ -279,7 +282,7 @@
                (change)="wipeSafetyConfirm = !wipeSafetyConfirm; _refreshWipeEventsStats();">
         <span class="wipe-safety-body">
           <span class="ws-title">
-            ☠️ SÌ, sono consapevole e voglio davvero cancellare TUTTI gli eventi
+            <i class="ti ti-skull" aria-hidden="true"></i> SÌ, sono consapevole e voglio davvero cancellare TUTTI gli eventi
             <span *ngIf="!wipeSafetyKeepFuture"> PASSATI E FUTURI</span>
             <span *ngIf="wipeSafetyKeepFuture"> elencati sopra come "CHE VERRANNO CANCELLATI"</span>
             dal database locale dell'app.
@@ -299,7 +302,7 @@
                  (change)="wipeSafetyKeepFuture = !wipeSafetyKeepFuture; _refreshWipeEventsStats();">
           <span class="wipe-safety-body">
             <span class="ws-title">
-              ✅ <u>Consigliato ON:</u> Mantieni eventi da OGGI in poi
+              <i class="ti ti-check" aria-hidden="true"></i> <u>Consigliato ON:</u> Mantieni eventi da OGGI in poi
             </span>
             <span class="ws-desc">
               Eventi già programmati per domani e oltre RIMANGONO;
@@ -316,7 +319,7 @@
                  (change)="wipeSafetyKeepPayments = !wipeSafetyKeepPayments; _refreshWipeEventsStats();">
           <span class="wipe-safety-body">
             <span class="ws-title">
-              ✅ <u>Consigliato ON:</u> Mantieni storico PAGAMENTI
+              <i class="ti ti-check" aria-hidden="true"></i> <u>Consigliato ON:</u> Mantieni storico PAGAMENTI
             </span>
             <span class="ws-desc">
               I pagamenti che hai ricevuto (€ incassato, date e note) RIMANGONO TUTTI.
@@ -330,7 +333,7 @@
         <button type="button"
                 class="btn-primary btn-backup-now"
                 (click)="onEsportaBackupOraClick()">
-          🛟 Backup completo JSON ORA (senza cancellare niente)
+          <i class="ti ti-lifebuoy" aria-hidden="true"></i> Backup completo JSON ORA (senza cancellare niente)
         </button>
         <small class="wipe-backup-note">
           Clicca qui per esercitarti e vedere come viene scaricato il file JSON
@@ -346,15 +349,15 @@
         (click)="onWipeLocalEventsClick()"
         [disabled]="wipeEventsVeroRunning || !wipeSafetyConfirm">
         <span *ngIf="!wipeEventsVeroRunning">
-          💥💥💥 CANCELLA {{ wipeEventsVeroStats.eventsDeleted }} EVENTI (con 3 conferme + backup JSON)
+          <i class="ti ti-bomb" aria-hidden="true"></i> CANCELLA {{ wipeEventsVeroStats.eventsDeleted }} EVENTI (con 3 conferme + backup JSON)
         </span>
         <span *ngIf="wipeEventsVeroRunning">
-          ⏳ Download backup JSON + Cancellazione… attendere
+          <i class="ti ti-hourglass" aria-hidden="true"></i> Download backup JSON + Cancellazione… attendere
         </span>
       </button>
 
       <p class="gcal-reset-hint gcal-reset-hint--danger">
-        ⚠️ <strong>Pulsante ATTIVO solo se hai spuntato la checkbox principale.</strong>
+        <i class="ti ti-alert-triangle" aria-hidden="true"></i> <strong>Pulsante ATTIVO solo se hai spuntato la checkbox principale.</strong>
         &nbsp;Dopo il click, uscirai con 3 finestre di conferma + ti verrà scaricato
         subito il backup JSON. &nbsp;
         <em>Se non compare alcun file in Download → annulla l'ultima conferma!</em>

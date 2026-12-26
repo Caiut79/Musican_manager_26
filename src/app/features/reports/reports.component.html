@@ -437,7 +437,7 @@
         <div class="mt-head right">Totale</div>
         <div class="mt-head right">Media</div>
         <ng-container *ngFor="let row of eventByProvince">
-          <div class="clickable-row row-label" (click)="openPopup('province', row.label)">
+          <div class="clickable-row row-label" role="button" tabindex="0" (click)="openPopup('province', row.label)" (keydown.enter)="openPopup('province', row.label)">
             <span class="row-title">{{ row.label }}</span>
             <div class="row-meter"><div class="row-meter-fill" [style.width.%]="barWidth(row.total, maxProvinceTotal)"></div></div>
           </div>
@@ -457,7 +457,7 @@
         <div class="mt-head right">Totale</div>
         <div class="mt-head right">Media</div>
         <ng-container *ngFor="let row of eventByRegion">
-          <div class="clickable-row row-label" (click)="openPopup('region', row.label)">
+          <div class="clickable-row row-label" role="button" tabindex="0" (click)="openPopup('region', row.label)" (keydown.enter)="openPopup('region', row.label)">
             <span class="row-title">{{ row.label }}</span>
             <div class="row-meter"><div class="row-meter-fill" [style.width.%]="barWidth(row.total, maxRegionTotal)"></div></div>
           </div>
@@ -479,7 +479,7 @@
         <div class="mt-head right">Totale</div>
         <div class="mt-head right">Media</div>
         <ng-container *ngFor="let row of topVenues">
-          <div class="clickable-row row-label" (click)="openPopup('venue', row.label)">
+          <div class="clickable-row row-label" role="button" tabindex="0" (click)="openPopup('venue', row.label)" (keydown.enter)="openPopup('venue', row.label)">
             <span class="row-title">{{ row.label }}</span>
             <div class="row-meter"><div class="row-meter-fill" [style.width.%]="barWidth(row.total, maxVenueTotal)"></div></div>
           </div>
@@ -499,7 +499,7 @@
         <div class="mt-head right">Totale</div>
         <div class="mt-head right">Media</div>
         <ng-container *ngFor="let row of concertCompByGroup">
-          <div class="clickable-row row-label" (click)="openPopup('band', row.label)">
+          <div class="clickable-row row-label" role="button" tabindex="0" (click)="openPopup('band', row.label)" (keydown.enter)="openPopup('band', row.label)">
             <span class="row-title">{{ row.label }}</span>
             <div class="row-meter"><div class="row-meter-fill" [style.width.%]="barWidth(row.total, maxGroupTotal)"></div></div>
           </div>
@@ -520,22 +520,23 @@
 <ng-container *ngIf="activeTab === 'search'">
 
   <div class="search-box-wrap">
-    <span class="search-icon">🔍</span>
+    <span class="search-icon"><i class="ti ti-search" aria-hidden="true"></i></span>
     <input class="search-input" type="text"
+           aria-label="Cerca tra eventi, pagamenti e spese"
            placeholder="Cerca evento, location, banda, metodo di pagamento..."
            [(ngModel)]="searchQuery" (ngModelChange)="onSearchChange()" autocomplete="off">
-    <button type="button" class="search-clear" *ngIf="searchQuery" (click)="searchQuery = ''; searchResults = []">✕</button>
+    <button type="button" class="search-clear" *ngIf="searchQuery" (click)="searchQuery = ''; searchResults = []" aria-label="Cancella ricerca"><i class="ti ti-x" aria-hidden="true"></i></button>
   </div>
 
   <div class="search-filter-chips">
     <button type="button" class="filter-chip" [class.active]="searchFilter === 'all'"
             (click)="searchFilter = 'all'; onSearchChange()">Tutto</button>
     <button type="button" class="filter-chip" [class.active]="searchFilter === 'concert'"
-            (click)="searchFilter = 'concert'; onSearchChange()">🎵 Eventi</button>
+            (click)="searchFilter = 'concert'; onSearchChange()"><i class="ti ti-music" aria-hidden="true"></i> Eventi</button>
     <button type="button" class="filter-chip" [class.active]="searchFilter === 'payment'"
-            (click)="searchFilter = 'payment'; onSearchChange()">💶 Pagamenti</button>
+            (click)="searchFilter = 'payment'; onSearchChange()"><i class="ti ti-currency-euro" aria-hidden="true"></i> Pagamenti</button>
     <button type="button" class="filter-chip" [class.active]="searchFilter === 'expense'"
-            (click)="searchFilter = 'expense'; onSearchChange()">🚗 Spese</button>
+            (click)="searchFilter = 'expense'; onSearchChange()"><i class="ti ti-car" aria-hidden="true"></i> Spese</button>
   </div>
 
   <div class="search-results" *ngIf="searchResults.length">
@@ -552,12 +553,12 @@
   </div>
 
   <div class="search-state" *ngIf="searchQuery.length >= 2 && !searchResults.length">
-    <div class="search-empty-icon">🔍</div>
+    <div class="search-empty-icon"><i class="ti ti-search" aria-hidden="true"></i></div>
     <div>Nessun risultato per <strong>"{{ searchQuery }}"</strong></div>
   </div>
 
   <div class="search-state search-hint-state" *ngIf="searchQuery.length < 2">
-    <div class="search-empty-icon">💡</div>
+    <div class="search-empty-icon"><i class="ti ti-bulb" aria-hidden="true"></i></div>
     <div>Digita almeno 2 caratteri per cercare tra eventi, pagamenti e spese</div>
   </div>
 
@@ -568,13 +569,13 @@
      ═══════════════════════════════════════════════════════════════════════ -->
 <div class="popup-backdrop" *ngIf="popup" (click)="closePopup()"></div>
 
-<div class="popup-modal" *ngIf="popup">
+<div class="popup-modal" *ngIf="popup" role="dialog" aria-modal="true" aria-labelledby="popup-title">
   <div class="popup-header">
     <div class="popup-header-left">
       <span class="popup-type-badge">{{ popup.subtitle }}</span>
-      <h3 class="popup-title">{{ popup.title }}</h3>
+      <h3 class="popup-title" id="popup-title">{{ popup.title }}</h3>
     </div>
-    <button type="button" class="popup-close" (click)="closePopup()">✕</button>
+    <button type="button" class="popup-close" (click)="closePopup()" aria-label="Chiudi"><i class="ti ti-x" aria-hidden="true"></i></button>
   </div>
 
   <div class="popup-body">

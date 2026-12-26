@@ -126,7 +126,10 @@
     "lezion",
     "incass",
     "superf",
-    "allert"
+    "allert",
+    "colhead",
+    "vtoggle",
+    "chev"
   ],
   "ignorePaths": [
     "node_modules",

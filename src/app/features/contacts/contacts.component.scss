@@ -54,7 +54,7 @@ label {
 
 input, select, textarea {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 8px 10px;
   background: var(--input-bg);
   color: var(--text);
@@ -77,7 +77,7 @@ input, select, textarea {
 .btn-outline,
 .btn-remove,
 .btn-danger {
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   padding: 8px 14px;
   font-size: 13px;
   font-weight: 600;
@@ -138,7 +138,7 @@ input, select, textarea {
 
 .item {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 12px 14px;
   display: flex;
   align-items: flex-start;
@@ -179,10 +179,21 @@ a {
   margin: -4px 0 12px;
 }
 
-.empty {
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
   color: var(--text-muted);
-  font-size: 12px;
-  padding: 8px 0;
+  font-size: 13px;
+  padding: 24px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+
+  /* Icona Tabler sopra il testo */
+  i { font-size: 28px; opacity: 0.5; }
+  p { margin: 0; }
 }
 
 /* ── Modale di conferma ── */
@@ -201,6 +212,8 @@ a {
 
 .modal {
   width: min(440px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -224,7 +237,7 @@ a {
 .modal-warning {
   background: var(--clr-warning-light);
   border: 1px solid var(--clr-warning);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 10px 12px;
   color: var(--text) !important;
 }

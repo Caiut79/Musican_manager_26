@@ -21,7 +21,7 @@
         </span>
       </span>
       <button type="button" class="mobile-notifications" (click)="openNotifications()" aria-label="Notifiche">
-        <span class="mobile-notifications-icon">🔔</span>
+        <span class="mobile-notifications-icon"><i class="ti ti-bell" aria-hidden="true"></i></span>
         <span class="mobile-notifications-badge" *ngIf="unreadNotifications > 0">{{ unreadNotifications }}</span>
       </button>
     </header>
@@ -33,14 +33,14 @@
   </div>
 
   <!-- Toast notifications -->
-  <div class="toast-container">
+  <div class="toast-container" role="status" aria-live="polite">
     <div class="toast" *ngFor="let t of toasts" (click)="onToastClick(t)">
-      <div class="toast-icon">🔔</div>
+      <div class="toast-icon"><i class="ti ti-bell" aria-hidden="true"></i></div>
       <div class="toast-body">
         <div class="toast-title">{{ t.title }}</div>
         <div class="toast-msg">{{ t.message }}</div>
       </div>
-      <button type="button" class="toast-close" (click)="dismissToast(t.id); $event.stopPropagation()">✕</button>
+      <button type="button" class="toast-close" aria-label="Chiudi notifica" (click)="dismissToast(t.id); $event.stopPropagation()"><i class="ti ti-x" aria-hidden="true"></i></button>
     </div>
   </div>
 </ng-container>

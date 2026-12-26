@@ -25,14 +25,14 @@
 
 <!-- Search -->
 <div class="search-bar">
-  <input type="text" [(ngModel)]="searchQuery" placeholder="Cerca per cliente, evento, location…">
+  <input type="text" [(ngModel)]="searchQuery" aria-label="Cerca contratti" placeholder="Cerca per cliente, evento, location…">
 </div>
 
 <!-- Create form -->
 <div class="form-panel" *ngIf="showCreateForm">
   <div class="form-panel-header">
     <h2>Nuovo contratto {{ contractTypeLabel(activeTab) }}</h2>
-    <button type="button" class="btn-ghost" (click)="closeCreateForm()">✕ Chiudi</button>
+    <button type="button" class="btn-ghost" (click)="closeCreateForm()"><i class="ti ti-x" aria-hidden="true"></i> Chiudi</button>
   </div>
   <form [formGroup]="form" (ngSubmit)="createContract()">
     <div class="row">
@@ -87,7 +87,7 @@
 <!-- Contracts list -->
 <div class="contracts-list" *ngIf="!showCreateForm">
   <div class="empty-state" *ngIf="filteredContracts.length === 0">
-    <span class="empty-icon">📋</span>
+    <i class="ti ti-clipboard-text empty-icon" aria-hidden="true"></i>
     <p>Nessun contratto {{ contractTypeLabel(activeTab) }} presente</p>
     <button type="button" class="btn-primary" (click)="openCreateForm()">Crea il primo</button>
   </div>
@@ -111,18 +111,18 @@
         {{ statusIcons[c.status] }} {{ statusLabels[c.status] }}
       </span>
       <div class="cc-actions">
-        <button type="button" class="btn-icon" title="Anteprima contratto" (click)="viewContract(c.id)">👁</button>
-        <button type="button" class="btn-icon" title="Scarica PDF" (click)="downloadContractPdf(c.id)">📄</button>
-        <button type="button" class="btn-icon" title="Copia link" (click)="copyLink(c.id)">
-          {{ copiedId === c.id ? '✓' : '🔗' }}
+        <button type="button" class="btn-icon" title="Anteprima contratto" aria-label="Anteprima contratto" (click)="viewContract(c.id)"><i class="ti ti-eye" aria-hidden="true"></i></button>
+        <button type="button" class="btn-icon" title="Scarica PDF" aria-label="Scarica PDF" (click)="downloadContractPdf(c.id)"><i class="ti ti-file-text" aria-hidden="true"></i></button>
+        <button type="button" class="btn-icon" title="Copia link" aria-label="Copia link" (click)="copyLink(c.id)">
+          <i class="ti" [ngClass]="copiedId === c.id ? 'ti-check' : 'ti-link'" aria-hidden="true"></i>
         </button>
-        <button type="button" class="btn-icon" title="Invia" *ngIf="c.status === 'draft'" (click)="sendContract(c.id)">
-          📧
+        <button type="button" class="btn-icon" title="Invia" aria-label="Invia" *ngIf="c.status === 'draft'" (click)="sendContract(c.id)">
+          <i class="ti ti-mail" aria-hidden="true"></i>
         </button>
-        <button type="button" class="btn-icon" title="Archivia" *ngIf="c.status === 'signed'" (click)="archiveContract(c.id)">
-          📁
+        <button type="button" class="btn-icon" title="Archivia" aria-label="Archivia" *ngIf="c.status === 'signed'" (click)="archiveContract(c.id)">
+          <i class="ti ti-folder" aria-hidden="true"></i>
         </button>
-        <button type="button" class="btn-icon" title="Elimina" (click)="deleteContract(c.id)">🗑</button>
+        <button type="button" class="btn-icon" title="Elimina" aria-label="Elimina" (click)="deleteContract(c.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
       </div>
     </div>
   </div>

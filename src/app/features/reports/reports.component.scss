@@ -11,7 +11,7 @@
   display: grid; gap: 5px; font-size: 12px; color: var(--text-muted);
   span { font-weight: 600; }
   select {
-    border: 1px solid var(--border); border-radius: 10px;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
     padding: 8px 10px; background: var(--surface);
     color: var(--text); font-family: inherit; min-width: 160px;
     transition: border-color var(--transition);
@@ -22,13 +22,13 @@
 
 .btn-outline {
   border: 1px solid var(--border); background: var(--surface);
-  border-radius: 10px; padding: 9px 14px; font-size: 13px;
+  border-radius: var(--radius-sm); padding: 9px 14px; font-size: 13px;
   font-weight: 600; color: var(--text); cursor: pointer; font-family: inherit;
   transition: all var(--transition);
   &:hover { background: var(--surface-2); border-color: var(--border-focus); }
 }
 .btn-primary {
-  border: none; background: var(--clr-primary); border-radius: 10px;
+  border: none; background: var(--clr-primary); border-radius: var(--radius-sm);
   padding: 9px 14px; font-size: 13px; font-weight: 600;
   color: #fff; cursor: pointer; font-family: inherit;
   transition: all var(--transition);
@@ -39,13 +39,13 @@
 
 .tabs {
   display: flex; gap: 3px; margin-bottom: 14px;
-  background: var(--surface-2); border-radius: 14px;
+  background: var(--surface-2); border-radius: var(--radius);
   padding: 4px; border: 1px solid var(--border);
   width: fit-content;
   @media (max-width: 600px) { width: 100%; }
 }
 .tab {
-  border: none; background: transparent; border-radius: 10px;
+  border: none; background: transparent; border-radius: var(--radius-sm);
   padding: 8px 18px; font-size: 13px; font-weight: 600;
   color: var(--text-muted); cursor: pointer; font-family: inherit;
   transition: all 0.2s ease; white-space: nowrap;
@@ -108,25 +108,11 @@
 }
 .kpi-card {
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 16px; box-shadow: var(--shadow); padding: 16px;
+  border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px;
   position: relative; overflow: hidden;
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   cursor: default;
-  &:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
-
-  // colored top accent bar
-  &::after {
-    content: ''; position: absolute; top: 0; left: 0; right: 0;
-    height: 3px; border-radius: 16px 16px 0 0;
-    background: var(--clr-primary); opacity: 0;
-    transition: opacity 0.2s ease;
-  }
-  &:hover::after { opacity: 1; }
-
-  &.kpi-primary::after { background: var(--clr-primary); }
-  &.kpi-success::after { background: var(--clr-success); }
-  &.kpi-danger::after  { background: var(--clr-danger); }
-  &.kpi-warn::after    { background: var(--clr-warning); }
+  &:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); border-color: var(--border-focus); }
 }
 .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .kpi-label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
@@ -142,10 +128,9 @@
   &.danger { color: var(--clr-danger); }
   &.warn   { color: var(--clr-warning); }
 }
+/* Il numero chiave usa il colore primario pieno (niente testo in gradiente) */
 .gradient-text {
-  background: linear-gradient(135deg, var(--clr-primary), #818cf8);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--clr-primary);
 }
 .kpi-sub {
   display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px;
@@ -515,7 +500,7 @@
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-md);
   z-index: 201; display: flex; flex-direction: column;
-  overflow: hidden; animation: slideUp 0.2s cubic-bezier(0.34,1.56,0.64,1);
+  overflow: hidden; animation: slideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes fadeIn  { from { opacity: 0 } to { opacity: 1 } }
 @keyframes slideUp {
@@ -536,7 +521,7 @@
 .popup-title  { margin: 0; font-size: 19px; font-weight: 800; color: var(--text); }
 .popup-close  {
   border: 1px solid var(--border); background: var(--surface-2);
-  border-radius: 8px; width: 32px; height: 32px; cursor: pointer;
+  border-radius: var(--radius-sm); width: 32px; height: 32px; cursor: pointer;
   font-size: 13px; color: var(--text-muted); transition: all var(--transition);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   &:hover { background: var(--clr-danger-light); color: var(--clr-danger); border-color: var(--clr-danger); }

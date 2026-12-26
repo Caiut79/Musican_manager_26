@@ -1,168 +1,212 @@
-<div class="page-header">
-  <div>
+<!-- ═══ INTESTAZIONE ═══════════════════════════════════════════════════ -->
+<header class="acct-head">
+  <div class="ah-text">
     <h1>Contabilità</h1>
-    <p class="subtitle">Entrate, uscite e pagamenti</p>
+    <p>Entrate, uscite e pagamenti della tua attività.</p>
   </div>
-  <select class="period-select" [(ngModel)]="selectedPeriod" *ngIf="periods.length > 0">
-    <option value="">Tutto il periodo</option>
-    <option *ngFor="let p of periods" [value]="p.value">{{ p.label }}</option>
-  </select>
-</div>
+  <label class="ah-period" *ngIf="periods.length > 0">
+    <i class="ti ti-calendar-month" aria-hidden="true"></i>
+    <select [(ngModel)]="selectedPeriod" aria-label="Filtra per periodo">
+      <option value="">Tutto il periodo</option>
+      <option *ngFor="let p of periods" [value]="p.value">{{ p.label }}</option>
+    </select>
+    <i class="ti ti-chevron-down" aria-hidden="true"></i>
+  </label>
+</header>
+<ng-container *ngIf="notices.pendingPayments$ | async as pending">
+  <section class="pending-panel" *ngIf="pending.length" aria-label="Incassi segnalati nel menu">
+    <h2>Incassi da completare ({{ pending.length }})</h2>
+    <p>Apri il servizio per registrare l’incasso. La segnalazione resta fino al saldo.</p>
+    <div class="pending-list">
+      <button type="button" class="pending-item" *ngFor="let item of pending; trackBy: trackByEventFn" (click)="openPendingEvent(item.id)">
+        <i class="ti ti-bell" aria-hidden="true"></i>
+        <span><strong>{{ item.title }}</strong> · {{ formatDate(item.date) }}</span>
+        <b>{{ item.residual | currency:'EUR' }} da incassare</b>
+      </button>
+    </div>
+  </section>
+</ng-container>
 
-<!-- ── Barra azioni: pulsanti per entrate / uscite / pagamenti / riepilogo ── -->
-<nav class="acc-nav">
-  <button type="button" class="acc-nav-btn" [class.active]="activeSection === 'pagamenti'" (click)="setSection('pagamenti')">
-    <i class="ti ti-credit-card"></i>
-    <span class="anb-label">Pagamenti</span>
-    <span class="anb-meta">Incassato {{ totalAllReceived | currency:'EUR':'symbol':'1.0-0' }}</span>
+<!-- ═══ NAVIGAZIONE SEZIONI ════════════════════════════════════════════ -->
+<nav class="acct-nav">
+  <button type="button" class="nav-card" [class.active]="activeSection === 'pagamenti'" (click)="setSection('pagamenti')">
+    <span class="nc-icon"><i class="ti ti-credit-card" aria-hidden="true"></i></span>
+    <span class="nc-body">
+      <span class="nc-label">Pagamenti</span>
+      <span class="nc-meta"><b>{{ totalAllReceived | currency:'EUR':'symbol':'1.0-0' }}</b> incassato</span>
+    </span>
   </button>
-  <button type="button" class="acc-nav-btn" [class.active]="activeSection === 'entrate'" (click)="setSection('entrate')">
-    <i class="ti ti-arrow-down-circle"></i>
-    <span class="anb-label">Entrate</span>
-    <span class="anb-meta">{{ filteredEvents.length }} eventi · {{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</span>
+  <button type="button" class="nav-card" [class.active]="activeSection === 'entrate'" (click)="setSection('entrate')">
+    <span class="nc-icon"><i class="ti ti-arrow-down-circle" aria-hidden="true"></i></span>
+    <span class="nc-body">
+      <span class="nc-label">Entrate</span>
+      <span class="nc-meta"><b>{{ filteredEvents.length }}</b> eventi · <b class="pos">{{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</b></span>
+    </span>
   </button>
-  <button type="button" class="acc-nav-btn" [class.active]="activeSection === 'uscite'" (click)="setSection('uscite')">
-    <i class="ti ti-arrow-up-circle"></i>
-    <span class="anb-label">Uscite</span>
-    <span class="anb-meta">{{ filteredExpenses.length }} spese · {{ totalExpenses | currency:'EUR':'symbol':'1.0-0' }}</span>
+  <button type="button" class="nav-card" [class.active]="activeSection === 'uscite'" (click)="setSection('uscite')">
+    <span class="nc-icon"><i class="ti ti-arrow-up-circle" aria-hidden="true"></i></span>
+    <span class="nc-body">
+      <span class="nc-label">Uscite</span>
+      <span class="nc-meta"><b>{{ filteredExpenses.length }}</b> spese · <b class="warn">{{ totalExpenses | currency:'EUR':'symbol':'1.0-0' }}</b></span>
+    </span>
   </button>
-  <button type="button" class="acc-nav-btn" [class.active]="activeSection === 'riepilogo'" (click)="setSection('riepilogo')">
-    <i class="ti ti-chart-pie"></i>
-    <span class="anb-label">Riepilogo</span>
-    <span class="anb-meta">Bilancio {{ balance | currency:'EUR':'symbol':'1.0-0' }}</span>
+  <button type="button" class="nav-card" [class.active]="activeSection === 'riepilogo'" (click)="setSection('riepilogo')">
+    <span class="nc-icon"><i class="ti ti-chart-pie" aria-hidden="true"></i></span>
+    <span class="nc-body">
+      <span class="nc-label">Riepilogo</span>
+      <span class="nc-meta">Bilancio <b>{{ balance | currency:'EUR':'symbol':'1.0-0' }}</b></span>
+    </span>
   </button>
 </nav>
 
-<div class="tables-grid">
-  <!-- ── SEZIONE: Entrate ── -->
-  <section class="card" *ngIf="activeSection === 'entrate'">
-    <h2>Entrate ({{ filteredEvents.length }} eventi)</h2>
-    <div class="empty-state" *ngIf="filteredEvents.length === 0">
-      <span>📭</span><p>Nessun evento in questo periodo</p>
-    </div>
-    <table *ngIf="filteredEvents.length > 0">
-      <thead>
-        <tr>
-          <th>Data</th><th>Titolo</th><th>Lordo</th><th>Netto</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let e of filteredEvents; trackBy: trackByEventFn">
-          <td class="date-cell">{{ formatDate(e.date) }}</td>
-          <td>{{ e.title }}</td>
-          <td class="amount">{{ e.grossFee | currency:'EUR':'symbol':'1.0-0' }}</td>
-          <td class="amount income-cell">{{ e.netFee | currency:'EUR':'symbol':'1.0-0' }}</td>
-        </tr>
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colspan="2" class="total-label">Totale</td>
-          <td class="amount">{{ totalGross | currency:'EUR':'symbol':'1.0-0' }}</td>
-          <td class="amount income-cell">{{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</td>
-        </tr>
-      </tfoot>
-    </table>
-  </section>
+<!-- ═══ SEZIONE: ENTRATE ═══════════════════════════════════════════════ -->
+<section class="panel" *ngIf="activeSection === 'entrate'">
+  <div class="panel-head">
+    <h2><i class="ti ti-arrow-down-circle" aria-hidden="true"></i> Entrate</h2>
+    <span class="panel-count">{{ filteredEvents.length }} eventi nel periodo</span>
+  </div>
 
-  <!-- ── SEZIONE: Uscite ── -->
-  <section class="card" *ngIf="activeSection === 'uscite'">
-    <h2>Uscite ({{ filteredExpenses.length }} spese)</h2>
-    <div class="empty-state" *ngIf="filteredExpenses.length === 0">
-      <span>📭</span><p>Nessuna spesa in questo periodo</p>
-    </div>
-    <table *ngIf="filteredExpenses.length > 0">
-      <thead>
-        <tr><th>Data</th><th>Percorso</th><th>Totale</th></tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let ex of filteredExpenses; trackBy: trackByEventFn">
-          <td class="date-cell">{{ formatDate(ex.date) }}</td>
-          <td class="route-cell">{{ ex.origin }} → {{ ex.destination }}</td>
-          <td class="amount expense-cell">{{ ex.totalExpense | currency:'EUR':'symbol':'1.2-2' }}</td>
-        </tr>
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colspan="2" class="total-label">Totale</td>
-          <td class="amount expense-cell">{{ totalExpenses | currency:'EUR':'symbol':'1.2-2' }}</td>
-        </tr>
-      </tfoot>
-    </table>
-  </section>
-</div>
+  <div class="empty-state" *ngIf="filteredEvents.length === 0">
+    <i class="ti ti-calendar-off" aria-hidden="true"></i><span>Nessun evento in questo periodo</span>
+  </div>
 
-<!-- ═══ PAGAMENTI ══════════════════════════════════════════════════════════ -->
-<div class="pay-section" *ngIf="activeSection === 'pagamenti'">
+  <table *ngIf="filteredEvents.length > 0">
+    <thead>
+      <tr><th>Data</th><th>Titolo</th><th class="ta-r">Lordo</th><th class="ta-r">Netto</th></tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let e of filteredEvents; trackBy: trackByEventFn">
+        <td class="date-cell">{{ formatDate(e.date) }}</td>
+        <td>{{ e.title }}</td>
+        <td class="amount">{{ e.grossFee | currency:'EUR':'symbol':'1.0-0' }}</td>
+        <td class="amount income-cell">{{ e.netFee | currency:'EUR':'symbol':'1.0-0' }}</td>
+      </tr>
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="2" class="total-label">Totale</td>
+        <td class="amount">{{ totalGross | currency:'EUR':'symbol':'1.0-0' }}</td>
+        <td class="amount income-cell">{{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</td>
+      </tr>
+    </tfoot>
+  </table>
+</section>
 
-  <div class="pay-header">
-    <h2 class="pay-title"><i class="ti ti-credit-card"></i> Pagamenti</h2>
-    <div class="pay-tabs">
-      <button type="button" class="pay-tab" [class.active]="paymentTab === 'concerti'" (click)="paymentTab = 'concerti'">
-        <i class="ti ti-music"></i> Concerti
+<!-- ═══ SEZIONE: USCITE ════════════════════════════════════════════════ -->
+<section class="panel" *ngIf="activeSection === 'uscite'">
+  <div class="panel-head">
+    <h2><i class="ti ti-arrow-up-circle" aria-hidden="true"></i> Uscite</h2>
+    <span class="panel-count">{{ filteredExpenses.length }} spese nel periodo</span>
+  </div>
+
+  <div class="empty-state" *ngIf="filteredExpenses.length === 0">
+    <i class="ti ti-receipt-off" aria-hidden="true"></i><span>Nessuna spesa in questo periodo</span>
+  </div>
+
+  <table *ngIf="filteredExpenses.length > 0">
+    <thead>
+      <tr><th>Data</th><th>Percorso</th><th class="ta-r">Totale</th></tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let ex of filteredExpenses; trackBy: trackByEventFn">
+        <td class="date-cell">{{ formatDate(ex.date) }}</td>
+        <td class="route-cell">{{ ex.origin }} → {{ ex.destination }}</td>
+        <td class="amount expense-cell">{{ ex.totalExpense | currency:'EUR':'symbol':'1.2-2' }}</td>
+      </tr>
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="2" class="total-label">Totale</td>
+        <td class="amount expense-cell">{{ totalExpenses | currency:'EUR':'symbol':'1.2-2' }}</td>
+      </tr>
+    </tfoot>
+  </table>
+</section>
+
+<!-- ═══ SEZIONE: PAGAMENTI ═════════════════════════════════════════════ -->
+<section class="pay" *ngIf="activeSection === 'pagamenti'">
+
+  <!-- Barra superiore: tab Concerti/Lezioni + tool fiscale -->
+  <div class="pay-top">
+    <div class="pay-seg" role="tablist">
+      <button type="button" class="seg" [class.active]="paymentTab === 'concerti'" (click)="paymentTab = 'concerti'">
+        <i class="ti ti-music" aria-hidden="true"></i> Concerti
       </button>
-      <button type="button" class="pay-tab" *ngIf="isTeacher" [class.active]="paymentTab === 'lezioni'" (click)="paymentTab = 'lezioni'">
-        <i class="ti ti-school"></i> Lezioni
+      <button type="button" class="seg" *ngIf="isTeacher" [class.active]="paymentTab === 'lezioni'" (click)="paymentTab = 'lezioni'">
+        <i class="ti ti-school" aria-hidden="true"></i> Lezioni
       </button>
     </div>
-    <button type="button" class="pay-tool-btn" (click)="showTaxTool = !showTaxTool">
-      {{ showTaxTool ? 'Chiudi tool fiscale' : 'Apri tool fiscale' }}
+    <button type="button" class="btn btn-ghost" [class.is-on]="showTaxTool" (click)="showTaxTool = !showTaxTool">
+      <i class="ti ti-calculator" aria-hidden="true"></i>
+      {{ showTaxTool ? 'Chiudi tool fiscale' : 'Tool fiscale' }}
     </button>
   </div>
-  <div class="enpals-box" *ngIf="showTaxTool">
-    <div class="enpals-title">Simulatore trattenute serata fatturata</div>
-    <div class="enpals-grid">
-      <label>Imponibile serata
-        <input type="number" min="0" step="0.01" [(ngModel)]="serataTaxInput.imponibile">
-      </label>
-      <label>Numero componenti
-        <input type="number" min="1" step="1" [(ngModel)]="serataTaxInput.componentCount">
-      </label>
-      <label><input type="checkbox" [(ngModel)]="serataTaxInput.exEnpalsRequired"> Versamento INPS ex ENPALS dovuto</label>
-      <label><input type="checkbox" [(ngModel)]="serataTaxInput.outsideResidenceComune"> Concerto fuori Comune di residenza</label>
-      <label><input type="checkbox" [(ngModel)]="serataTaxInput.deductionAlreadyUsedToday"> Detrazione forfettaria già usata oggi</label>
-    </div>
-    <div class="enpals-result">
-      IRAP: <strong>{{ serataIrap | currency:'EUR':'symbol':'1.0-2' }}</strong>
-      • Trattenuta per componente: <strong>{{ serataContributionPerComponent | currency:'EUR':'symbol':'1.0-2' }}</strong>
-      • Totale trattenute serata: <strong>{{ serataTotalTaxesBand | currency:'EUR':'symbol':'1.0-2' }}</strong>
-    </div>
-    <div class="enpals-note">
-      Detrazione applicata per componente: <strong>{{ serataDeductionPerComponent | currency:'EUR':'symbol':'1.0-2' }}</strong> • Imponibile per componente: <strong>{{ serataImponibilePerComponent | currency:'EUR':'symbol':'1.0-2' }}</strong>
-      <span *ngIf="serataMinInvoiceWarning"> • {{ serataMinInvoiceWarning }}</span>
-    </div>
-  </div>
 
-  <div class="enpals-box" *ngIf="showTaxTool">
-    <div class="enpals-title">Simulatore IRPEF (scaglioni)</div>
-    <div class="enpals-grid">
-      <label>Reddito imponibile annuo
-        <input type="number" min="0" step="0.01" [(ngModel)]="irpefInput.annualTaxableIncome">
-      </label>
-      <label>Aliquota addizionali regionale/comunale (%)
-        <input type="number" min="0" step="0.1" [(ngModel)]="irpefInput.regionalMunicipalRate">
-      </label>
-    </div>
-    <div class="enpals-result">
-      Scaglioni:
-      23% = <strong>{{ irpefBracketAmounts.first | currency:'EUR':'symbol':'1.0-2' }}</strong>
-      • 33% = <strong>{{ irpefBracketAmounts.second | currency:'EUR':'symbol':'1.0-2' }}</strong>
-      • 43% = <strong>{{ irpefBracketAmounts.third | currency:'EUR':'symbol':'1.0-2' }}</strong>
-    </div>
-    <div class="enpals-result">
-      IRPEF lorda stimata: <strong>{{ irpefLorda | currency:'EUR':'symbol':'1.0-2' }}</strong>
-      • Addizionali stimate: <strong>{{ irpefRegionalMunicipal | currency:'EUR':'symbol':'1.0-2' }}</strong>
-      • Totale imposte stimate: <strong>{{ irpefTotalEstimated | currency:'EUR':'symbol':'1.0-2' }}</strong>
-    </div>
-  </div>
-
-  <!-- ── TAB: Concerti ─────────────────────────────────────────────────────── -->
-  <div *ngIf="paymentTab === 'concerti'">
-    <div class="band-monthly-box" *ngIf="showBandMonthlyPaymentForm">
-      <div class="bmb-head">
-        <div class="bmb-title">Pagamento mensile — {{ bandMonthlyBandName }}</div>
-        <div class="bmb-sub">Registra acconto/bonifico come credito in esubero: verrà usato per coprire gli eventi effettuati</div>
+  <!-- Tool fiscale: simulatori -->
+  <div class="tool-wrap" *ngIf="showTaxTool">
+    <div class="tool">
+      <div class="tool-head"><i class="ti ti-receipt" aria-hidden="true"></i> Simulatore trattenute serata</div>
+      <div class="tool-fields">
+        <label>Imponibile serata
+          <input type="number" min="0" step="0.01" [(ngModel)]="serataTaxInput.imponibile">
+        </label>
+        <label>N° componenti
+          <input type="number" min="1" step="1" [(ngModel)]="serataTaxInput.componentCount">
+        </label>
+        <label class="chk">
+          <input type="checkbox" [(ngModel)]="serataTaxInput.exEnpalsRequired">
+          <span>Versamento INPS ex ENPALS dovuto</span>
+        </label>
+        <label class="chk">
+          <input type="checkbox" [(ngModel)]="serataTaxInput.outsideResidenceComune">
+          <span>Concerto fuori Comune di residenza</span>
+        </label>
       </div>
-      <div class="bmb-grid">
+      <div class="tool-out">
+        <div class="to-item"><span>IRAP 3,90%</span><b>{{ serataIrap | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+        <div class="to-item"><span>Trattenuta / componente</span><b>{{ serataContributionPerComponent | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+        <div class="to-item to-strong"><span>Totale trattenute serata</span><b>{{ serataTotalTaxesBand | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+      </div>
+      <p class="tool-note">
+        Rimborso per componente <strong>{{ serataDeductionPerComponent | currency:'EUR':'symbol':'1.0-2' }}</strong>
+        · Imponibile / componente <strong>{{ serataImponibilePerComponent | currency:'EUR':'symbol':'1.0-2' }}</strong>
+        <span class="tool-warn" *ngIf="serataMinInvoiceWarning">{{ serataMinInvoiceWarning }}</span>
+      </p>
+    </div>
+
+    <div class="tool">
+      <div class="tool-head"><i class="ti ti-chart-histogram" aria-hidden="true"></i> Simulatore IRPEF</div>
+      <div class="tool-fields">
+        <label>Reddito imponibile annuo
+          <input type="number" min="0" step="0.01" [(ngModel)]="irpefInput.annualTaxableIncome">
+        </label>
+        <label>Addizionali regionale/comunale (%)
+          <input type="number" min="0" step="0.1" [(ngModel)]="irpefInput.regionalMunicipalRate">
+        </label>
+      </div>
+      <div class="tool-out">
+        <div class="to-item"><span>Scaglione 23%</span><b>{{ irpefBracketAmounts.first | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+        <div class="to-item"><span>Scaglione 33%</span><b>{{ irpefBracketAmounts.second | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+        <div class="to-item"><span>Scaglione 43%</span><b>{{ irpefBracketAmounts.third | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+      </div>
+      <div class="tool-out">
+        <div class="to-item"><span>IRPEF lorda</span><b>{{ irpefLorda | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+        <div class="to-item"><span>Addizionali</span><b>{{ irpefRegionalMunicipal | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+        <div class="to-item to-strong"><span>Totale stimato</span><b>{{ irpefTotalEstimated | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────── TAB CONCERTI ─────────── -->
+  <div class="pay-body" *ngIf="paymentTab === 'concerti'">
+
+    <!-- Credito mensile band -->
+    <div class="credit" *ngIf="showBandMonthlyPaymentForm">
+      <div class="credit-head">
+        <span class="credit-title"><i class="ti ti-wallet" aria-hidden="true"></i> Pagamento mensile — {{ bandMonthlyBandName }}</span>
+        <span class="credit-sub">Registra acconto/bonifico come credito in esubero: verrà usato per coprire gli eventi effettuati.</span>
+      </div>
+      <div class="credit-grid">
         <label>Tipo
           <select [(ngModel)]="bandMonthlyKind">
             <option value="acconto">Acconto</option>
@@ -172,413 +216,490 @@
         <label>Importo (€)
           <input type="number" min="0" step="0.01" [(ngModel)]="bandMonthlyAmount">
         </label>
-        <button type="button" class="btn-pay-add" (click)="saveBandMonthlyCredit()">Salva</button>
+        <button type="button" class="btn btn-primary" (click)="saveBandMonthlyCredit()">
+          <i class="ti ti-check" aria-hidden="true"></i> Salva
+        </button>
       </div>
-      <div class="bmb-ok" *ngIf="bandMonthlySaved">Salvato.</div>
+      <p class="credit-ok" *ngIf="bandMonthlySaved">Credito registrato.</p>
     </div>
-    <div class="band-cadence-check">
-      <div class="bcc-col">
-        <div class="bcc-title-row">
-          <div class="bcc-title">Band a prestazione (saldo immediato)</div>
-          <span class="bcc-count">{{ immediateBandNamesFull.length }} totali</span>
+
+    <!-- Panoramica flussi (fascia compatta) -->
+    <div class="overview">
+      <div class="ov-card">
+        <span class="ov-title"><i class="ti ti-bolt" aria-hidden="true"></i> A serata</span>
+        <div class="ov-grid">
+          <div class="ov-stat"><span>Eventi</span><b>{{ immediateConcertEvents.length }}</b></div>
+          <div class="ov-stat"><span>Pattuito</span><b>{{ immediateConcertAgreed | currency:'EUR':'symbol':'1.0-0' }}</b></div>
+          <div class="ov-stat"><span>Incassato</span><b class="pos">{{ immediateConcertReceived | currency:'EUR':'symbol':'1.0-0' }}</b></div>
         </div>
-        <div class="bcc-list" *ngIf="immediateBandNames.length; else noImmediateBands">
-          <span class="bcc-chip" *ngFor="let b of immediateBandNames">{{ b }}</span>
-        </div>
-        <button type="button" class="bcc-toggle" *ngIf="hiddenImmediateBandsCount > 0"
-                (click)="toggleImmediateShowAll()">
-          ▼ Altre {{ hiddenImmediateBandsCount }} band
-        </button>
-        <button type="button" class="bcc-toggle bcc-toggle-collapse" *ngIf="showAllImmediateBands && immediateBandNamesFull.length > MAX_BAND_CHIPS_DEFAULT"
-                (click)="toggleImmediateShowAll()">
-          ▲ Nascondi
-        </button>
-        <ng-template #noImmediateBands><div class="bcc-empty">Nessuna band in saldo immediato</div></ng-template>
       </div>
-      <div class="bcc-col">
-        <div class="bcc-title-row">
-          <div class="bcc-title">Band mensili · Acconto</div>
-          <span class="bcc-count">{{ monthlyAccontoBandNamesFull.length }} totali</span>
+      <div class="ov-card">
+        <span class="ov-title"><i class="ti ti-calendar-repeat" aria-hidden="true"></i> Mensili</span>
+        <div class="ov-grid">
+          <div class="ov-stat"><span>Eventi</span><b>{{ monthlyConcertEvents.length }}</b></div>
+          <div class="ov-stat"><span>Pattuito</span><b>{{ monthlyConcertAgreed | currency:'EUR':'symbol':'1.0-0' }}</b></div>
+          <div class="ov-stat"><span>Incassato</span><b class="pos">{{ monthlyConcertReceived | currency:'EUR':'symbol':'1.0-0' }}</b></div>
         </div>
-        <div class="bcc-list" *ngIf="monthlyAccontoBandNames.length; else noMonthlyAccontoBands">
-          <span class="bcc-chip monthly" *ngFor="let b of monthlyAccontoBandNames">{{ b }}</span>
-        </div>
-        <button type="button" class="bcc-toggle" *ngIf="hiddenMonthlyAccontoBandsCount > 0"
-                (click)="toggleMonthlyAccontoShowAll()">
-          ▼ Altre {{ hiddenMonthlyAccontoBandsCount }} band
-        </button>
-        <button type="button" class="bcc-toggle bcc-toggle-collapse" *ngIf="showAllMonthlyAccontoBands && monthlyAccontoBandNamesFull.length > MAX_BAND_CHIPS_DEFAULT"
-                (click)="toggleMonthlyAccontoShowAll()">
-          ▲ Nascondi
-        </button>
-        <ng-template #noMonthlyAccontoBands><div class="bcc-empty">Nessuna band mensile con acconto</div></ng-template>
-      </div>
-      <div class="bcc-col">
-        <div class="bcc-title-row">
-          <div class="bcc-title">Band mensili · Bonifico</div>
-          <span class="bcc-count">{{ monthlyBonificoBandNamesFull.length }} totali</span>
-        </div>
-        <div class="bcc-list" *ngIf="monthlyBonificoBandNames.length; else noMonthlyBonificoBands">
-          <span class="bcc-chip monthly" *ngFor="let b of monthlyBonificoBandNames">{{ b }}</span>
-        </div>
-        <button type="button" class="bcc-toggle" *ngIf="hiddenMonthlyBonificoBandsCount > 0"
-                (click)="toggleMonthlyBonificoShowAll()">
-          ▼ Altre {{ hiddenMonthlyBonificoBandsCount }} band
-        </button>
-        <button type="button" class="bcc-toggle bcc-toggle-collapse" *ngIf="showAllMonthlyBonificoBands && monthlyBonificoBandNamesFull.length > MAX_BAND_CHIPS_DEFAULT"
-                (click)="toggleMonthlyBonificoShowAll()">
-          ▲ Nascondi
-        </button>
-        <ng-template #noMonthlyBonificoBands><div class="bcc-empty">Nessuna band mensile con bonifico</div></ng-template>
       </div>
     </div>
-    <div class="pay-flow-summary">
-      <div class="flow-card">
-        <div class="flow-title">Pagamenti a serata</div>
-        <div class="flow-line">Eventi: <strong>{{ immediateConcertEvents.length }}</strong></div>
-        <div class="flow-line">Pattuito: <strong>{{ immediateConcertAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="flow-line">Incassato: <strong>{{ immediateConcertReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+
+    <!-- Barra strumenti elenco: vista Elenco / Per band + filtro band -->
+    <div class="pay-tools" *ngIf="concertEvents.length">
+      <div class="vtoggle">
+        <button type="button" [class.active]="concertViewMode === 'list'" (click)="concertViewMode = 'list'">
+          <i class="ti ti-list" aria-hidden="true"></i> Elenco
+        </button>
+        <button type="button" [class.active]="concertViewMode === 'band'" (click)="concertViewMode = 'band'">
+          <i class="ti ti-layout-list" aria-hidden="true"></i> Per band
+        </button>
       </div>
-      <div class="flow-card">
-        <div class="flow-title">Pagamenti mensili</div>
-        <div class="flow-line">Eventi: <strong>{{ monthlyConcertEvents.length }}</strong></div>
-        <div class="flow-line">Pattuito: <strong>{{ monthlyConcertAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="flow-line">Incassato: <strong>{{ monthlyConcertReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-      </div>
-    </div>
-    <div class="pay-view-toggle" *ngIf="concertEvents.length">
-      <button type="button" class="btn-outline" [class.btn-active]="concertViewMode === 'band'" (click)="concertViewMode = 'band'">Band</button>
-      <button type="button" class="btn-outline" [class.btn-active]="concertViewMode === 'list'" (click)="concertViewMode = 'list'">Elenco</button>
-    </div>
-    <div class="pay-filter-row" *ngIf="availableBandFilters.length">
-      <label>Filtra per band
-        <select [(ngModel)]="selectedBandFilter">
-          <option value="">Tutte</option>
+      <span class="tools-hint">Apri un concerto per consultare o registrare un incasso.</span>
+      <label class="filter" *ngIf="availableBandFilters.length">
+        <i class="ti ti-filter" aria-hidden="true"></i>
+        <select [(ngModel)]="selectedBandFilter" aria-label="Filtra per band">
+          <option value="">Tutte le band</option>
           <option *ngFor="let b of availableBandFilters" [value]="b">{{ b }}</option>
         </select>
       </label>
     </div>
-    <div class="pay-empty" *ngIf="concertEvents.length === 0">
-      <i class="ti ti-music-off"></i><span>Nessun concerto registrato</span>
+
+    <!-- Legenda band per cadenza (compressa e discreta) -->
+    <details class="legend">
+      <summary>
+        <i class="ti ti-list-details" aria-hidden="true"></i> Band per cadenza di pagamento
+        <span class="legend-total">{{ immediateBandNamesFull.length + monthlyAccontoBandNamesFull.length + monthlyBonificoBandNamesFull.length }} band</span>
+      </summary>
+      <div class="legend-grid">
+        <div class="legend-col">
+          <div class="legend-colhead">A serata <span class="lg-count">{{ immediateBandNamesFull.length }}</span></div>
+          <div class="chips" *ngIf="immediateBandNames.length; else noImmediateBands">
+            <span class="chip" *ngFor="let b of immediateBandNames">{{ b }}</span>
+          </div>
+          <button type="button" class="chip-toggle" *ngIf="hiddenImmediateBandsCount > 0" (click)="toggleImmediateShowAll()">
+            ▼ Altre {{ hiddenImmediateBandsCount }}
+          </button>
+          <button type="button" class="chip-toggle is-collapse" *ngIf="showAllImmediateBands && immediateBandNamesFull.length > MAX_BAND_CHIPS_DEFAULT" (click)="toggleImmediateShowAll()">
+            ▲ Nascondi
+          </button>
+          <ng-template #noImmediateBands><div class="chips-empty">Nessuna band</div></ng-template>
+        </div>
+        <div class="legend-col">
+          <div class="legend-colhead">Mensili · Acconto <span class="lg-count">{{ monthlyAccontoBandNamesFull.length }}</span></div>
+          <div class="chips" *ngIf="monthlyAccontoBandNames.length; else noMonthlyAccontoBands">
+            <span class="chip chip-m" *ngFor="let b of monthlyAccontoBandNames">{{ b }}</span>
+          </div>
+          <button type="button" class="chip-toggle" *ngIf="hiddenMonthlyAccontoBandsCount > 0" (click)="toggleMonthlyAccontoShowAll()">
+            ▼ Altre {{ hiddenMonthlyAccontoBandsCount }}
+          </button>
+          <button type="button" class="chip-toggle is-collapse" *ngIf="showAllMonthlyAccontoBands && monthlyAccontoBandNamesFull.length > MAX_BAND_CHIPS_DEFAULT" (click)="toggleMonthlyAccontoShowAll()">
+            ▲ Nascondi
+          </button>
+          <ng-template #noMonthlyAccontoBands><div class="chips-empty">Nessuna band</div></ng-template>
+        </div>
+        <div class="legend-col">
+          <div class="legend-colhead">Mensili · Bonifico <span class="lg-count">{{ monthlyBonificoBandNamesFull.length }}</span></div>
+          <div class="chips" *ngIf="monthlyBonificoBandNames.length; else noMonthlyBonificoBands">
+            <span class="chip chip-m" *ngFor="let b of monthlyBonificoBandNames">{{ b }}</span>
+          </div>
+          <button type="button" class="chip-toggle" *ngIf="hiddenMonthlyBonificoBandsCount > 0" (click)="toggleMonthlyBonificoShowAll()">
+            ▼ Altre {{ hiddenMonthlyBonificoBandsCount }}
+          </button>
+          <button type="button" class="chip-toggle is-collapse" *ngIf="showAllMonthlyBonificoBands && monthlyBonificoBandNamesFull.length > MAX_BAND_CHIPS_DEFAULT" (click)="toggleMonthlyBonificoShowAll()">
+            ▲ Nascondi
+          </button>
+          <ng-template #noMonthlyBonificoBands><div class="chips-empty">Nessuna band</div></ng-template>
+        </div>
+      </div>
+    </details>
+
+    <div class="empty-state" *ngIf="concertEvents.length === 0">
+      <i class="ti ti-music-off" aria-hidden="true"></i><span>Nessun concerto registrato</span>
     </div>
 
-    <div class="pay-band-groups" *ngIf="concertViewMode === 'band'">
-      <div class="pay-band-card" *ngFor="let g of concertBandGroups; trackBy: trackByGroupFn">
-        <button type="button" class="pay-band-btn" (click)="toggleConcertBandExpanded(g.key)">
-          <span class="pbb-left">
-            <span class="pbb-name">{{ g.name }}</span>
-            <span class="pbb-meta">{{ g.paymentCadence === 'mensile' ? ('Mensile - ' + g.monthlySettlement) : 'A serata' }}</span>
+    <!-- Vista elenco (predefinita: righe compatte, 1 click esplode tutto) -->
+    <div class="ev-list" *ngIf="concertViewMode === 'list' && concertEvents.length > 0">
+      <div class="ev-list-head" aria-hidden="true">
+        <span>Data</span>
+        <span>Concerto &amp; band</span>
+        <span class="ta-r">Pattuito</span>
+        <span class="ta-r">Ricevuto</span>
+        <span class="ta-r">Stato</span>
+      </div>
+      <ng-container *ngFor="let ev of concertEvents; trackBy: trackByEventFn" [ngTemplateOutlet]="eventTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
+    </div>
+
+    <!-- Vista per band -->
+    <div class="bands" *ngIf="concertViewMode === 'band' && concertBandGroups.length > 0">
+      <div class="band" *ngFor="let g of concertBandGroups; trackBy: trackByGroupFn" [class.open]="expandedConcertBandKey === g.key">
+        <button type="button" class="band-head" (click)="toggleConcertBandExpanded(g.key)">
+          <i class="ti ti-chevron-right chev" aria-hidden="true"></i>
+          <span class="band-name">{{ g.name }}</span>
+          <span class="band-type" [class.monthly]="g.paymentCadence === 'mensile'">
+            {{ g.paymentCadence === 'mensile' ? ('Mensile · ' + g.monthlySettlement) : 'A serata' }}
           </span>
-          <span class="pbb-right">
-            <span class="pbb-chip" [class.monthly]="g.paymentCadence === 'mensile'">{{ g.events.length }} eventi</span>
-            <span class="pbb-chip">Incassato {{ g.received | currency:'EUR':'symbol':'1.0-0' }} / {{ g.agreed | currency:'EUR':'symbol':'1.0-0' }}</span>
-            <span class="pbb-chip">{{ expandedConcertBandKey === g.key ? 'Chiudi' : 'Apri' }}</span>
+          <span class="band-kpis">
+            <span class="bk"><span>Eventi</span><b>{{ g.events.length }}</b></span>
+            <span class="bk"><span>Pattuito</span><b>{{ g.agreed | currency:'EUR':'symbol':'1.0-0' }}</b></span>
+            <span class="bk"><span>Incassato</span><b class="pos">{{ g.received | currency:'EUR':'symbol':'1.0-0' }}</b></span>
           </span>
         </button>
-        <div class="pay-band-details" *ngIf="expandedConcertBandKey === g.key">
-          <div class="pay-band-actions" *ngIf="g.paymentCadence === 'mensile'">
-            <button type="button" class="btn-pay-add btn-pay-text" (click)="openBandMonthlyCreditForm(g.name, 'acconto')">Aggiungi acconto</button>
-            <button type="button" class="btn-pay-add btn-pay-text" (click)="openBandMonthlyCreditForm(g.name, 'bonifico')">Aggiungi bonifico</button>
+        <div class="band-body" *ngIf="expandedConcertBandKey === g.key">
+          <div class="band-actions" *ngIf="g.paymentCadence === 'mensile'">
+            <span class="ba-label">Credito mensile band:</span>
+            <button type="button" class="btn btn-soft btn-mini" (click)="openBandMonthlyCreditForm(g.name, 'acconto')">
+              <i class="ti ti-plus" aria-hidden="true"></i> Acconto
+            </button>
+            <button type="button" class="btn btn-soft btn-mini" (click)="openBandMonthlyCreditForm(g.name, 'bonifico')">
+              <i class="ti ti-plus" aria-hidden="true"></i> Bonifico
+            </button>
           </div>
-          <div class="pay-event-card" *ngFor="let ev of g.events" [class.pay-focus]="focusedEventId === ev.id">
-            <div class="pec-top">
-              <div class="pec-info">
-                <span class="pec-date">{{ formatDate(ev.date) }}</span>
-                <span class="pec-title">{{ ev.title }}</span>
-                <span class="pec-date">Band: {{ eventBandLabel(ev) }}</span>
-                <span class="pec-date">Cadenza: {{ isMonthlyConcert(ev) ? 'Mensile' : 'Saldo immediato' }}</span>
-              </div>
-              <div class="pec-amounts">
-                <span class="pec-agreed">Pattuito <strong>{{ ev.grossFee | currency:'EUR':'symbol':'1.0-0' }}</strong></span>
-                <span class="pec-received" *ngIf="paymentsForEvent(ev.id).length > 0">
-                  Ricevuto <strong>{{ totalReceivedForEvent(ev.id) | currency:'EUR':'symbol':'1.0-0' }}</strong>
-                </span>
-              </div>
-              <div class="pec-right">
-                <span class="pay-status-badge" [ngClass]="paymentStatusClass(ev.id)">
-                  {{ paymentStatusLabel(ev.id) }}
-                </span>
-                <button type="button" class="btn-pay-add btn-pay-text" (click)="toggleMiniTaxTool(ev)"
-                        title="Mini tool tasse serata" aria-label="Mini tool tasse serata">
-                  {{ miniTaxEventId === ev.id ? 'Chiudi tool' : 'Mini tasse' }}
-                </button>
-                <button type="button" class="btn-pay-add" (click)="openImmediateConcertPaymentForm(ev)"
-                        *ngIf="isImmediateConcert(ev) && !(showPaymentForm && draft.eventId === ev.id)"
-                        title="Registra pagamento" aria-label="Registra pagamento">
-                  <i class="ti ti-plus"></i>
-                </button>
-                <button type="button" class="btn-pay-add btn-pay-text" (click)="openMonthlyConcertPaymentForm(ev, 'acconto')"
-                        *ngIf="isMonthlyConcert(ev) && !(showPaymentForm && draft.eventId === ev.id)"
-                        title="Aggiungi acconto" aria-label="Aggiungi acconto">
-                  Acconto
-                </button>
-                <button type="button" class="btn-pay-add btn-pay-text" (click)="openMonthlyConcertPaymentForm(ev, 'bonifico')"
-                        *ngIf="isMonthlyConcert(ev) && !(showPaymentForm && draft.eventId === ev.id)"
-                        title="Aggiungi bonifico" aria-label="Aggiungi bonifico">
-                  Bonifico
-                </button>
-              </div>
-            </div>
-            <div class="pec-payments" *ngIf="paymentsForEvent(ev.id).length > 0">
-              <div class="pec-pay" *ngFor="let p of paymentsForEvent(ev.id)">
-                <div class="pp-left">
-                  <strong>{{ p.receivedAmount | currency:'EUR':'symbol':'1.0-0' }}</strong>
-                  <span class="pp-meta">{{ p.paymentMethod }}</span>
-                  <span class="pp-meta">{{ p.paymentMode }}</span>
-                  <span class="pp-meta" *ngIf="p.cooperativeManaged">{{ cooperativeSettlementLabel(p) }}</span>
-                </div>
-                <div class="pp-right">
-                  <button type="button" class="btn-pay-add btn-pay-text" *ngIf="cooperativeActionLabel(p)" (click)="toggleCoopSettlement(p)">
-                    {{ cooperativeActionLabel(p) }}
-                  </button>
-                  <button type="button" class="btn-pay-remove" (click)="removePayment(p)">Rimuovi</button>
-                </div>
-              </div>
-            </div>
-            <ng-container [ngTemplateOutlet]="paymentFormTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
-            <ng-container [ngTemplateOutlet]="miniTaxTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
+          <div class="band-events">
+            <ng-container *ngFor="let ev of g.events; trackBy: trackByEventFn" [ngTemplateOutlet]="eventTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
           </div>
         </div>
       </div>
     </div>
+  </div>
 
-    <ng-container *ngIf="concertViewMode === 'list'">
-    <div class="pay-event-card" *ngFor="let ev of concertEvents" [class.pay-focus]="focusedEventId === ev.id">
-      <div class="pec-top">
-        <div class="pec-info">
-          <span class="pec-date">{{ formatDate(ev.date) }}</span>
-          <span class="pec-title">{{ ev.title }}</span>
-          <span class="pec-date">Band: {{ eventBandLabel(ev) }}</span>
-          <span class="pec-date">Cadenza: {{ isMonthlyConcert(ev) ? 'Mensile' : 'Saldo immediato' }}</span>
-        </div>
-        <div class="pec-amounts">
-          <span class="pec-agreed">Pattuito <strong>{{ ev.grossFee | currency:'EUR':'symbol':'1.0-0' }}</strong></span>
-          <span class="pec-received" *ngIf="paymentsForEvent(ev.id).length > 0">
-            Ricevuto <strong>{{ totalReceivedForEvent(ev.id) | currency:'EUR':'symbol':'1.0-0' }}</strong>
-          </span>
-        </div>
-        <div class="pec-right">
-          <span class="pay-status-badge" [ngClass]="paymentStatusClass(ev.id)">
-            {{ paymentStatusLabel(ev.id) }}
-          </span>
-          <button type="button" class="btn-pay-add btn-pay-text" (click)="toggleMiniTaxTool(ev)"
-                  title="Mini tool tasse serata" aria-label="Mini tool tasse serata">
-            {{ miniTaxEventId === ev.id ? 'Chiudi tool' : 'Mini tasse' }}
-          </button>
-          <button type="button" class="btn-pay-add" (click)="openImmediateConcertPaymentForm(ev)"
-                  *ngIf="isImmediateConcert(ev) && !(showPaymentForm && draft.eventId === ev.id)"
-                  title="Registra pagamento" aria-label="Registra pagamento">
-            <i class="ti ti-plus"></i>
-          </button>
-          <button type="button" class="btn-pay-add btn-pay-text" (click)="openMonthlyConcertPaymentForm(ev, 'acconto')"
-                  *ngIf="isMonthlyConcert(ev) && !(showPaymentForm && draft.eventId === ev.id)"
-                  title="Aggiungi acconto" aria-label="Aggiungi acconto">
-            Acconto
-          </button>
-          <button type="button" class="btn-pay-add btn-pay-text" (click)="openMonthlyConcertPaymentForm(ev, 'bonifico')"
-                  *ngIf="isMonthlyConcert(ev) && !(showPaymentForm && draft.eventId === ev.id)"
-                  title="Aggiungi bonifico" aria-label="Aggiungi bonifico">
-            Bonifico
-          </button>
-          <button type="button" class="btn-pay-add btn-cancel-form" (click)="closePaymentForm()"
-                  *ngIf="showPaymentForm && draft.eventId === ev.id"
-                  title="Annulla" aria-label="Annulla registrazione pagamento">
-            <i class="ti ti-x"></i>
-          </button>
-        </div>
+  <!-- ─────────── TAB LEZIONI ─────────── -->
+  <div class="pay-body" *ngIf="paymentTab === 'lezioni' && isTeacher">
+    <div class="empty-state" *ngIf="lessonEvents.length === 0">
+      <i class="ti ti-school" aria-hidden="true"></i><span>Nessuna lezione registrata</span>
+    </div>
+
+    <div class="ev-list" *ngIf="lessonEvents.length > 0">
+      <div class="ev-list-head" aria-hidden="true">
+        <span>Data</span>
+        <span>Lezione</span>
+        <span class="ta-r">Pattuito</span>
+        <span class="ta-r">Ricevuto</span>
+        <span class="ta-r">Stato</span>
       </div>
+      <article class="ev" *ngFor="let ev of lessonEvents; trackBy: trackByEventFn"
+               [class.is-open]="expandedEventId === ev.id" [class.is-focused]="focusedEventId === ev.id">
+        <button type="button" class="ev-head" (click)="toggleEventExpanded(ev)" [attr.aria-expanded]="expandedEventId === ev.id">
+          <span class="ev-col-date">
+            <i class="ti ti-chevron-right ev-chev" aria-hidden="true"></i>
+            <span class="ew-date">{{ formatDate(ev.date) }}</span>
+          </span>
+          <span class="ev-col-main">
+            <span class="ew-title">{{ ev.title }}</span>
+            <span class="ew-meta">
+              <span><i class="ti ti-school" aria-hidden="true"></i> Lezione</span>
+              <span class="ew-pay-count" *ngIf="paymentsForEvent(ev.id).length > 0">
+                {{ paymentsForEvent(ev.id).length === 1 ? '1 incasso' : (paymentsForEvent(ev.id).length + ' incassi') }}
+              </span>
+            </span>
+          </span>
+          <span class="ev-col-agreed">
+            <span class="em-lbl">Pattuito</span>
+            <b>{{ ev.grossFee | currency:'EUR':'symbol':'1.0-0' }}</b>
+          </span>
+          <span class="ev-col-received">
+            <span class="em-lbl">Ricevuto</span>
+            <b [class.pos]="totalReceivedForEvent(ev.id) > 0" [class.muted]="totalReceivedForEvent(ev.id) <= 0">
+              {{ totalReceivedForEvent(ev.id) > 0 ? (totalReceivedForEvent(ev.id) | currency:'EUR':'symbol':'1.0-0') : '—' }}
+            </b>
+          </span>
+          <span class="ev-col-status">
+            <span class="status" [ngClass]="paymentStatusClass(ev.id)"><i class="ti" [ngClass]="paymentStatusIcon(ev.id)" aria-hidden="true"></i>{{ paymentStatusLabel(ev.id) }}</span>
+          </span>
+        </button>
 
-      <ng-container [ngTemplateOutlet]="miniTaxTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
+        <div class="ev-drawer" *ngIf="expandedEventId === ev.id">
+          <div class="ev-payments" *ngIf="paymentsForEvent(ev.id).length > 0">
+            <div class="ev-pay-head">
+              <span><i class="ti ti-history" aria-hidden="true"></i> Pagamenti registrati ({{ paymentsForEvent(ev.id).length }})</span>
+              <span class="ev-residual" *ngIf="paymentResidualForEvent(ev.id) > 0">
+                Residuo: <b>{{ paymentResidualForEvent(ev.id) | currency:'EUR':'symbol':'1.0-2' }}</b>
+              </span>
+            </div>
+            <div class="pay-row" *ngFor="let p of paymentsForEvent(ev.id)">
+              <span class="pr-badge" [ngClass]="p.paymentType">{{ paymentTypeLabel(p.paymentType) }}</span>
+              <span class="pr-method"><i class="ti ti-wallet" aria-hidden="true"></i> {{ paymentMethodLabel(p.paymentMethod) }}</span>
+              <span class="pr-mode" [ngClass]="paymentModeBadgeClass(p.paymentMode)">{{ paymentModeLabel(p.paymentMode) }}</span>
+              <span class="pr-note" *ngIf="p.paymentMode === 'fattura_diretta'">
+                + IVA {{ p.ivaPercent }}% = {{ p.invoiceTotal | currency:'EUR':'symbol':'1.0-2' }}
+                <span class="pr-tag" *ngIf="p.enpalsExempt">Esente</span>
+              </span>
+              <strong class="pr-amount">{{ p.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</strong>
+              <button type="button" class="btn-del" (click)="deletePayment(p.id)" title="Elimina" aria-label="Elimina pagamento">
+                <i class="ti ti-trash" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
 
-      <!-- Payments list -->
-      <div class="pay-list" *ngIf="paymentsForEvent(ev.id).length > 0">
+          <!-- Form pagamento lezione -->
+          <div class="pay-form" *ngIf="showPaymentForm && draft.eventId === ev.id">
+            <div class="pf-head">
+              <div class="pf-title"><i class="ti ti-cash" aria-hidden="true"></i> Registra pagamento · <em>{{ draft.serviceTitle }}</em></div>
+            </div>
+            <div class="pf-grid">
+              <label>
+                <span>Importo ricevuto (€)</span>
+                <input type="number" [(ngModel)]="draft.receivedAmount" min="0" step="0.01">
+              </label>
+              <div class="pf-hint" *ngIf="draftOutsideInvoiceDifference > 0">
+                Differenza fuori fattura: <strong>{{ draftOutsideInvoiceDifference | currency:'EUR':'symbol':'1.2-2' }}</strong>
+              </div>
+
+              <label>
+                <span>Tipo pagamento</span>
+                <select [(ngModel)]="draft.paymentType">
+                  <option value="acconto">Acconto</option>
+                  <option value="saldo">Saldo (pagamento completo)</option>
+                  <option value="mensile">Mensile</option>
+                </select>
+              </label>
+
+              <label>
+                <span>Metodo</span>
+                <select [(ngModel)]="draft.paymentMethod">
+                  <option value="contanti">Contanti</option>
+                  <option value="bonifico">Bonifico bancario</option>
+                  <option value="assegno">Assegno</option>
+                  <option value="pos">POS / Carta</option>
+                </select>
+              </label>
+
+              <div class="full">
+                <span>Modalità di pagamento</span>
+                <div class="pf-radios">
+                  <label class="pf-opt">
+                    <input type="radio" [name]="'lessonMode_' + ev.id" value="pattuito_extra" [(ngModel)]="draft.paymentMode">
+                    <span class="pfo-label">
+                      <strong>Pattuito</strong>
+                      <small>Compenso pattuito senza fattura</small>
+                    </span>
+                  </label>
+                  <label class="pf-opt">
+                    <input type="radio" [name]="'lessonMode_' + ev.id" value="fattura_diretta" [(ngModel)]="draft.paymentMode">
+                    <span class="pfo-label">
+                      <strong>In fattura</strong>
+                      <small>Lezione fatturata: importo + IVA a carico dell'allievo/scuola</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="full pf-box" *ngIf="draft.paymentMode === 'fattura_diretta'">
+                <div class="pf-box-head"><i class="ti ti-file-invoice" aria-hidden="true"></i> Dati fiscali · fattura diretta</div>
+                <div class="pf-box-row">
+                  <label class="pf-pct">
+                    <span>IVA (%)</span>
+                    <input type="number" [(ngModel)]="draft.ivaPercent" min="0" max="22" step="1">
+                  </label>
+                  <div class="pf-sum">
+                    <div class="pf-line"><span>Imponibile</span><strong>{{ draft.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+                    <div class="pf-line"><span>IVA {{ draft.ivaPercent }}%</span><strong>{{ draftIvaAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+                  </div>
+                </div>
+                <div class="pf-net">
+                  <span class="pn-label"><i class="ti ti-receipt" aria-hidden="true"></i> Totale fattura</span>
+                  <strong class="pn-value">{{ draftInvoiceTotal | currency:'EUR':'symbol':'1.0-2' }}</strong>
+                </div>
+                <label class="pf-check">
+                  <input type="checkbox" [(ngModel)]="draft.enpalsExempt">
+                  <span>Applica regime agevolato / esenzione ENPALS</span>
+                </label>
+              </div>
+
+              <label class="full">
+                <span>Note</span>
+                <input type="text" [(ngModel)]="draft.notes" placeholder="Note opzionali">
+              </label>
+            </div>
+
+            <div class="pf-actions">
+              <button type="button" class="btn btn-ghost" (click)="closePaymentForm()">Chiudi</button>
+              <button type="button" class="btn btn-primary" (click)="savePayment()"
+                      [disabled]="!draft.receivedAmount || draft.receivedAmount <= 0">
+                <i class="ti ti-check" aria-hidden="true"></i> Salva pagamento
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </div>
+
+</section>
+
+<!-- ═══ SEZIONE: RIEPILOGO ═════════════════════════════════════════════ -->
+<section class="riepilogo" *ngIf="activeSection === 'riepilogo'">
+
+  <div class="kpi-grid">
+    <div class="kpi kpi-income">
+      <span class="kpi-label"><i class="ti ti-receipt" aria-hidden="true"></i> Totale lordo</span>
+      <span class="kpi-value">{{ totalGross | currency:'EUR':'symbol':'1.0-0' }}</span>
+    </div>
+    <div class="kpi kpi-net">
+      <span class="kpi-label"><i class="ti ti-wallet" aria-hidden="true"></i> Totale netto</span>
+      <span class="kpi-value">{{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</span>
+    </div>
+    <div class="kpi kpi-expense">
+      <span class="kpi-label"><i class="ti ti-receipt-off" aria-hidden="true"></i> Totale spese</span>
+      <span class="kpi-value">{{ totalExpenses | currency:'EUR':'symbol':'1.0-2' }}</span>
+    </div>
+    <div class="kpi" [class.kpi-pos]="balance >= 0" [class.kpi-neg]="balance < 0">
+      <span class="kpi-label"><i class="ti ti-scale" aria-hidden="true"></i> Bilancio netto</span>
+      <span class="kpi-value">{{ balance | currency:'EUR':'symbol':'1.0-2' }}</span>
+    </div>
+    <div class="kpi kpi-cash" [class.kpi-pos]="cashBalance >= 0" [class.kpi-neg]="cashBalance < 0">
+      <span class="kpi-label"><i class="ti ti-building-bank" aria-hidden="true"></i> Bilancio di cassa</span>
+      <span class="kpi-value">{{ cashBalance | currency:'EUR':'symbol':'1.0-2' }}</span>
+      <span class="kpi-sub">Incassato {{ totalReceivedAllTime | currency:'EUR':'symbol':'1.0-0' }} · Uscite {{ totalExpensesAllTime | currency:'EUR':'symbol':'1.0-0' }}</span>
+    </div>
+    <div class="kpi kpi-duty">
+      <span class="kpi-label"><i class="ti ti-receipt-tax" aria-hidden="true"></i> Detrazioni / crediti fiscali</span>
+      <span class="kpi-value">{{ totalTaxDeductions | currency:'EUR':'symbol':'1.0-2' }}</span>
+    </div>
+    <div class="kpi kpi-threshold" [class.kpi-pos]="invoiced5000Over === 0" [class.kpi-neg]="invoiced5000Over > 0">
+      <span class="kpi-label"><i class="ti ti-file-invoice" aria-hidden="true"></i> Fatturato concerti (soglia 5.000€)</span>
+      <span class="kpi-value">{{ invoiced5000Counter | currency:'EUR':'symbol':'1.0-2' }}</span>
+      <span class="kpi-sub">Residuo {{ invoiced5000Residual | currency:'EUR':'symbol':'1.0-2' }}</span>
+    </div>
+  </div>
+
+  <div class="totals">
+    <div class="tot-row" *ngIf="concertEvents.length > 0">
+      <span class="tot-label"><i class="ti ti-music" aria-hidden="true"></i> Concerti</span>
+      <div class="tot-cols">
+        <div class="tot-item"><span>Pattuito</span><strong>{{ totalConcertiAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>Ricevuto</span><strong class="pos">{{ totalConcertiReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>In attesa</span><strong [class.neg]="totalConcertiOutstanding > 0">{{ totalConcertiOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+      </div>
+    </div>
+    <div class="tot-row" *ngIf="isTeacher && lessonEvents.length > 0">
+      <span class="tot-label"><i class="ti ti-school" aria-hidden="true"></i> Lezioni</span>
+      <div class="tot-cols">
+        <div class="tot-item"><span>Pattuito</span><strong>{{ totalLezioniAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>Ricevuto</span><strong class="pos">{{ totalLezioniReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>In attesa</span><strong [class.neg]="totalLezioniOutstanding > 0">{{ totalLezioniOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+      </div>
+    </div>
+    <div class="tot-row tot-grand">
+      <span class="tot-label"><i class="ti ti-sum" aria-hidden="true"></i> Totale generale</span>
+      <div class="tot-cols">
+        <div class="tot-item"><span>Pattuito</span><strong>{{ totalAllAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>Ricevuto</span><strong class="pos">{{ totalAllReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+        <div class="tot-item"><span>In attesa</span><strong [class.neg]="totalAllOutstanding > 0">{{ totalAllOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     TEMPLATE CONDIVISI
+     ═══════════════════════════════════════════════════════════════════════ -->
+
+<!-- Card evento concerto compatta (1 click esplode pagamenti, modulo e tasse) -->
+<ng-template #eventTpl let-ev="ev">
+  <article class="ev" [class.is-open]="expandedEventId === ev.id" [class.is-focused]="focusedEventId === ev.id">
+    <button type="button" class="ev-head" (click)="toggleEventExpanded(ev)" [attr.aria-expanded]="expandedEventId === ev.id">
+      <span class="ev-col-date">
+        <i class="ti ti-chevron-right ev-chev" aria-hidden="true"></i>
+        <span class="ew-date">{{ formatDate(ev.date) }}</span>
+      </span>
+      <span class="ev-col-main">
+        <span class="ew-title">{{ ev.title }}</span>
+        <span class="ew-meta">
+          <span><i class="ti ti-users" aria-hidden="true"></i> {{ eventBandLabel(ev) }}</span>
+          <span class="ew-cadence" [class.is-monthly]="isMonthlyConcert(ev)">{{ isMonthlyConcert(ev) ? 'Mensile' : 'A serata' }}</span>
+          <span class="ew-pay-count" *ngIf="paymentsForEvent(ev.id).length > 0">
+            {{ paymentsForEvent(ev.id).length === 1 ? '1 incasso' : (paymentsForEvent(ev.id).length + ' incassi') }}
+          </span>
+        </span>
+      </span>
+      <span class="ev-col-agreed">
+        <span class="em-lbl">Pattuito</span>
+        <b>{{ ev.grossFee | currency:'EUR':'symbol':'1.0-0' }}</b>
+      </span>
+      <span class="ev-col-received">
+        <span class="em-lbl">Ricevuto</span>
+        <b [class.pos]="totalReceivedForEvent(ev.id) > 0" [class.muted]="totalReceivedForEvent(ev.id) <= 0">
+          {{ totalReceivedForEvent(ev.id) > 0 ? (totalReceivedForEvent(ev.id) | currency:'EUR':'symbol':'1.0-0') : '—' }}
+        </b>
+      </span>
+      <span class="ev-col-status">
+        <span class="status" [ngClass]="paymentStatusClass(ev.id)"><i class="ti" [ngClass]="paymentStatusIcon(ev.id)" aria-hidden="true"></i>{{ paymentStatusLabel(ev.id) }}</span>
+      </span>
+    </button>
+
+    <!-- Il modulo resta aperto; storico e simulazione hanno uno spazio distinto. -->
+    <div class="ev-drawer" *ngIf="expandedEventId === ev.id">
+      <div class="ev-workspace">
+        <div class="ev-col-pay">
+          <ng-container [ngTemplateOutlet]="paymentFormTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
+        </div>
+        <aside class="concert-context" aria-label="Situazione del concerto">
+      <!-- Storico pagamenti registrati -->
+      <div class="ev-payments">
+        <div class="ev-pay-head">
+          <strong>Incassi registrati</strong>
+          <span class="ev-residual" *ngIf="paymentResidualForEvent(ev.id) > 0">
+            Residuo: <b>{{ paymentResidualForEvent(ev.id) | currency:'EUR':'symbol':'1.0-2' }}</b>
+          </span>
+        </div>
+        <p class="history-empty" *ngIf="!paymentsForEvent(ev.id).length">Nessun incasso registrato.</p>
         <div class="pay-row" *ngFor="let p of paymentsForEvent(ev.id)">
-          <span class="pr-type-badge" [ngClass]="p.paymentType">{{ paymentTypeLabel(p.paymentType) }}</span>
-          <span class="pr-method"><i class="ti ti-credit-card"></i> {{ paymentMethodLabel(p.paymentMethod) }}</span>
-          <span class="pr-mode-badge" [ngClass]="paymentModeBadgeClass(p.paymentMode)">{{ paymentModeLabel(p.paymentMode) }}</span>
-          <span class="pr-iva-info" *ngIf="p.paymentMode === 'fattura_diretta'">
-            + IVA {{ p.ivaPercent }}% = <strong>{{ p.invoiceTotal | currency:'EUR':'symbol':'1.0-2' }}</strong>
-            <span class="pr-enpals" *ngIf="p.includeExpensesInInvoice && p.reimbursableExpenses > 0">Spese in fattura {{ p.reimbursableExpenses | currency:'EUR':'symbol':'1.0-2' }}</span>
-            <span class="pr-enpals" *ngIf="p.enpalsExempt">ENPALS esente</span>
+          <div class="payment-caption">
+          <span class="pr-badge" [ngClass]="p.paymentType">{{ paymentTypeLabel(p.paymentType) }}</span>
+          <strong>Importo registrato · {{ p.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</strong>
+          </div>
+          <span>{{ paymentMethodLabel(p.paymentMethod) }} · {{ paymentModeLabel(p.paymentMode) }}</span>
+          <span class="pr-note" *ngIf="p.paymentMode === 'fattura_diretta'">
+            Totale fattura (IVA {{ p.ivaPercent }}%): {{ p.invoiceTotal | currency:'EUR':'symbol':'1.0-2' }}
+            <span class="pr-tag" *ngIf="p.includeExpensesInInvoice && p.reimbursableExpenses > 0">Spese {{ p.reimbursableExpenses | currency:'EUR':'symbol':'1.0-2' }}</span>
+            <span class="pr-tag" *ngIf="p.enpalsExempt">ENPALS esente</span>
           </span>
-          <span class="pr-group-note" *ngIf="p.paymentMode === 'pattuito_fattura' && p.groupInvoiceNote">
-            {{ p.groupInvoiceNote }}
+          <span class="pr-note" *ngIf="p.paymentMode === 'pattuito_fattura' && p.groupInvoiceNote">{{ p.groupInvoiceNote }}</span>
+          <span class="pr-note" *ngIf="p.cooperativeManaged">
+            {{ cooperativeSettlementLabel(p) }} · Trattenute {{ p.cooperativeFeeAmount | currency:'EUR':'symbol':'1.0-2' }} · Netto {{ p.cooperativeNetAmount | currency:'EUR':'symbol':'1.0-2' }}
           </span>
-          <span class="pr-group-note" *ngIf="p.cooperativeManaged">
-            {{ cooperativeSettlementLabel(p) }} • Costi coop {{ p.cooperativeFeeAmount | currency:'EUR':'symbol':'1.0-2' }} • Netto {{ p.cooperativeNetAmount | currency:'EUR':'symbol':'1.0-2' }}
-          </span>
-          <span class="pr-amount">{{ p.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</span>
-          <button type="button" class="btn-pay-add btn-pay-text" *ngIf="p.cooperativeManaged && p.cooperativeSettlementState !== 'settled'" (click)="markCooperativeSettled(p.id)">
+          <div class="history-actions">
+          <button type="button" class="btn btn-soft btn-mini" *ngIf="cooperativeActionLabel(p)" (click)="toggleCoopSettlement(p)">
             {{ cooperativeActionLabel(p) }}
           </button>
-          <button type="button" class="btn-delete" (click)="deletePayment(p.id)" title="Elimina" aria-label="Elimina pagamento">
-            <i class="ti ti-trash"></i>
+          <button type="button" class="btn-del" (click)="deletePayment(p.id)" title="Elimina" aria-label="Elimina pagamento">
+            <i class="ti ti-trash" aria-hidden="true"></i>
           </button>
+          </div>
         </div>
       </div>
 
-      <!-- Form di registrazione pagamento (condiviso con la vista a band) -->
-      <ng-container [ngTemplateOutlet]="paymentFormTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
-    </div>
-    </ng-container>
-  </div>
-
-  <!-- ── TAB: Lezioni ──────────────────────────────────────────────────────── -->
-  <div *ngIf="paymentTab === 'lezioni' && isTeacher">
-    <div class="pay-empty" *ngIf="lessonEvents.length === 0">
-      <i class="ti ti-school"></i><span>Nessuna lezione registrata</span>
-    </div>
-
-    <div class="pay-event-card" *ngFor="let ev of lessonEvents">
-      <div class="pec-top">
-        <div class="pec-info">
-          <span class="pec-date">{{ formatDate(ev.date) }}</span>
-          <span class="pec-title">{{ ev.title }}</span>
-        </div>
-        <div class="pec-amounts">
-          <span class="pec-agreed">Pattuito <strong>{{ ev.grossFee | currency:'EUR':'symbol':'1.0-0' }}</strong></span>
-          <span class="pec-received" *ngIf="paymentsForEvent(ev.id).length > 0">
-            Ricevuto <strong>{{ totalReceivedForEvent(ev.id) | currency:'EUR':'symbol':'1.0-0' }}</strong>
-          </span>
-        </div>
-        <div class="pec-right">
-          <span class="pay-status-badge" [ngClass]="paymentStatusClass(ev.id)">
-            {{ paymentStatusLabel(ev.id) }}
-          </span>
-          <button type="button" class="btn-pay-add" (click)="openPaymentForm(ev)"
-                  *ngIf="!(showPaymentForm && draft.eventId === ev.id)"
-                  title="Registra pagamento" aria-label="Registra pagamento">
-            <i class="ti ti-plus"></i>
-          </button>
-          <button type="button" class="btn-pay-add btn-cancel-form" (click)="closePaymentForm()"
-                  *ngIf="showPaymentForm && draft.eventId === ev.id"
-                  title="Annulla" aria-label="Annulla registrazione pagamento">
-            <i class="ti ti-x"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="pay-list" *ngIf="paymentsForEvent(ev.id).length > 0">
-        <div class="pay-row" *ngFor="let p of paymentsForEvent(ev.id)">
-          <span class="pr-type-badge" [ngClass]="p.paymentType">{{ paymentTypeLabel(p.paymentType) }}</span>
-          <span class="pr-method"><i class="ti ti-credit-card"></i> {{ paymentMethodLabel(p.paymentMethod) }}</span>
-          <span class="pr-mode-badge" [ngClass]="paymentModeBadgeClass(p.paymentMode)">{{ paymentModeLabel(p.paymentMode) }}</span>
-          <span class="pr-iva-info" *ngIf="p.paymentMode === 'fattura_diretta'">
-            + IVA {{ p.ivaPercent }}% = <strong>{{ p.invoiceTotal | currency:'EUR':'symbol':'1.0-2' }}</strong>
-            <span class="pr-enpals" *ngIf="p.enpalsExempt">Esente</span>
-          </span>
-          <span class="pr-amount">{{ p.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</span>
-          <button type="button" class="btn-delete" (click)="deletePayment(p.id)" title="Elimina" aria-label="Elimina pagamento">
-            <i class="ti ti-trash"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="pay-form" *ngIf="showPaymentForm && draft.eventId === ev.id">
-        <div class="pf-title">Registra pagamento — <em>{{ draft.serviceTitle }}</em></div>
-        <div class="pf-grid">
-
-          <label>
-            <span>Importo ricevuto (€)</span>
-            <input type="number" [(ngModel)]="draft.receivedAmount" min="0" step="0.01">
-          </label>
-          <div class="pf-inline-info" *ngIf="draftOutsideInvoiceDifference > 0">
-            Differenza fuori fattura: <strong>{{ draftOutsideInvoiceDifference | currency:'EUR':'symbol':'1.2-2' }}</strong>
-          </div>
-
-          <label>
-            <span>Tipo pagamento</span>
-            <select [(ngModel)]="draft.paymentType">
-              <option value="acconto">Acconto</option>
-              <option value="saldo">Saldo (pagamento completo)</option>
-              <option value="mensile">Mensile</option>
-            </select>
-          </label>
-
-          <label>
-            <span>Metodo</span>
-            <select [(ngModel)]="draft.paymentMethod">
-              <option value="contanti">Contanti</option>
-              <option value="bonifico">Bonifico bancario</option>
-              <option value="assegno">Assegno</option>
-              <option value="pos">POS / Carta</option>
-            </select>
-          </label>
-
-          <div class="full">
-            <span>Modalità di pagamento</span>
-            <div class="pf-mode-radios">
-              <label class="pf-mode-opt">
-                <input type="radio" [name]="'lessonMode_' + ev.id" value="pattuito_extra" [(ngModel)]="draft.paymentMode">
-                <span class="pmo-label">
-                  <strong>Pattuito</strong>
-                  <small>Pagamento del compenso pattuito senza fattura</small>
-                </span>
-              </label>
-              <label class="pf-mode-opt">
-                <input type="radio" [name]="'lessonMode_' + ev.id" value="fattura_diretta" [(ngModel)]="draft.paymentMode">
-                <span class="pmo-label">
-                  <strong>In fattura</strong>
-                  <small>Lezione fatturata: importo + IVA a carico dell'allievo/scuola</small>
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <div class="full pf-iva-box" *ngIf="draft.paymentMode === 'fattura_diretta'">
-            <div class="pf-iva-row">
-              <label class="iva-pct-lbl">
-                <span>IVA (%)</span>
-                <input type="number" [(ngModel)]="draft.ivaPercent" min="0" max="22" step="1">
-              </label>
-              <div class="pf-iva-calc">
-                <div>Imponibile: <strong>{{ draft.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-                <div>IVA {{ draft.ivaPercent }}%: <strong>{{ draftIvaAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-                <div class="pf-iva-total">Totale fattura: <strong>{{ draftInvoiceTotal | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-              </div>
-            </div>
-            <label class="pf-iva-exempt">
-              <input type="checkbox" [(ngModel)]="draft.enpalsExempt">
-              <span>Applica regime agevolato / esenzione ENPALS</span>
-            </label>
-          </div>
-
-          <label class="full">
-            <span>Note</span>
-            <input type="text" [(ngModel)]="draft.notes" placeholder="Note opzionali">
-          </label>
-        </div>
-
-        <div class="pf-actions">
-          <button type="button" class="btn-cancel" (click)="closePaymentForm()">Annulla</button>
-          <button type="button" class="btn-save" (click)="savePayment()"
-                  [disabled]="!draft.receivedAmount || draft.receivedAmount <= 0">
-            <i class="ti ti-check"></i> Salva pagamento
-          </button>
-        </div>
+        <details class="tax-disclosure">
+          <summary>Simulatore fiscale e detrazioni</summary>
+          <ng-container [ngTemplateOutlet]="miniTaxTpl" [ngTemplateOutletContext]="{ ev: ev }"></ng-container>
+        </details>
+        </aside>
       </div>
     </div>
-  </div>
+  </article>
+</ng-template>
 
-</div>
-
-<!-- ═══════════════════════════════════════════════════════════════════════════
-     TEMPLATE CONDIVISI (vista a band ↔ vista elenco)
-     ═══════════════════════════════════════════════════════════════════════════ -->
-
-<!-- Form di registrazione pagamento per i concerti (usato da entrambe le viste) -->
+<!-- Form registrazione pagamento concerto -->
 <ng-template #paymentFormTpl let-ev="ev">
   <div class="pay-form" *ngIf="showPaymentForm && draft.eventId === ev.id">
-    <div class="pf-title">Registra pagamento — <em>{{ draft.serviceTitle }}</em></div>
+    <div class="pf-head">
+      <div class="pf-title">Nuovo incasso</div>
+      <span class="payment-kind" *ngIf="!isDraftMonthlyConcert()">Saldo immediato</span>
+      <div class="pf-quick" *ngIf="isMonthlyConcert(ev)">
+        <button type="button" class="pf-quick-btn" [class.active]="draft.paymentType === 'acconto'" (click)="openMonthlyConcertPaymentForm(ev, 'acconto')">
+          Acconto
+        </button>
+        <button type="button" class="pf-quick-btn" [class.active]="draft.paymentType === 'mensile'" (click)="openMonthlyConcertPaymentForm(ev, 'bonifico')">
+          Bonifico
+        </button>
+      </div>
+    </div>
+    <div class="concert-entry">
     <div class="pf-grid">
-
       <label>
         <span>Importo ricevuto (€)</span>
         <input type="number" [(ngModel)]="draft.receivedAmount" min="0" step="0.01">
       </label>
-      <div class="pf-inline-info" *ngIf="draftOutsideInvoiceDifference > 0">
-        Differenza fuori fattura: <strong>{{ draftOutsideInvoiceDifference | currency:'EUR':'symbol':'1.2-2' }}</strong>
-      </div>
 
       <label *ngIf="isDraftMonthlyConcert()">
         <span>Tipo pagamento mensile</span>
@@ -587,10 +708,6 @@
           <option value="mensile">Bonifico da fattura band</option>
         </select>
       </label>
-
-      <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert()">
-        Tipo pagamento: <strong>Saldo immediato</strong>
-      </div>
 
       <label>
         <span>Metodo</span>
@@ -602,122 +719,143 @@
         </select>
       </label>
 
+      <div class="full pf-hint" *ngIf="draftOutsideInvoiceDifference > 0">
+        Differenza fuori fattura: <strong>{{ draftOutsideInvoiceDifference | currency:'EUR':'symbol':'1.2-2' }}</strong>
+      </div>
+
       <div class="full">
         <span>Modalità di pagamento</span>
-        <div class="pf-mode-radios">
-          <label class="pf-mode-opt">
-            <input type="radio" [name]="'payMode_' + ev.id" value="pattuito_extra" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()" [disabled]="isImmediateTrackedMethod()">
-            <span class="pmo-label">
+        <div class="pf-radios">
+          <label class="pf-opt">
+            <input type="radio" [name]="'payMode_' + ev.id" value="pattuito_extra" [(ngModel)]="draft.paymentMode"
+                   (ngModelChange)="onPaymentModeChanged()" [disabled]="isImmediateTrackedMethod()">
+            <span class="pfo-label">
               <strong>Pattuito fuori fattura</strong>
               <small>Solo contanti. Nessuna fattura emessa.</small>
             </span>
           </label>
-          <label class="pf-mode-opt" *ngIf="isDraftMonthlyConcert()">
+          <label class="pf-opt" *ngIf="isDraftMonthlyConcert()">
             <input type="radio" [name]="'payMode_' + ev.id" value="pattuito_fattura" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()">
-            <span class="pmo-label">
+            <span class="pfo-label">
               <strong>Pattuito in fattura (gruppo)</strong>
-              <small>Il pattuito viene inserito in una fattura emessa dal gruppo; il gruppo copre IVA e spese aggiuntive</small>
+              <small>Il pattuito entra in una fattura del gruppo, che copre IVA e spese aggiuntive.</small>
             </span>
           </label>
-          <label class="pf-mode-opt" *ngIf="!isDraftMonthlyConcert()">
+          <label class="pf-opt" *ngIf="!isDraftMonthlyConcert()">
             <input type="radio" [name]="'payMode_' + ev.id" value="fattura_diretta" [(ngModel)]="draft.paymentMode" (ngModelChange)="onPaymentModeChanged()">
-            <span class="pmo-label">
+            <span class="pfo-label">
               <strong>Importo in fattura diretta</strong>
-              <small *ngIf="!isCooperativeProfileInCurrentDraft()">Il committente paga importo + IVA</small>
-              <small *ngIf="isCooperativeProfileInCurrentDraft()">Flusso cooperativa automatico: il lordo va in cooperativa e poi ricevi il netto pulito</small>
+              <small *ngIf="!isCooperativeProfileInCurrentDraft()">Il committente paga importo + IVA.</small>
+              <small *ngIf="isCooperativeProfileInCurrentDraft()">Flusso cooperativa: il lordo entra in cooperativa, poi ricevi il netto pulito.</small>
             </span>
           </label>
         </div>
-        <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert() && draft.paymentMethod !== 'contanti'">
-          Metodo tracciato selezionato: modalità impostata su <strong>Importo in fattura diretta</strong>
-        </div>
-        <div class="pf-inline-info" *ngIf="!isDraftMonthlyConcert() && draft.paymentMode === 'pattuito_extra'">
+        <p class="pf-hint" *ngIf="!isDraftMonthlyConcert() && draft.paymentMethod !== 'contanti'">
+          Metodo tracciato: modalità impostata su <strong>Importo in fattura diretta</strong>.
+        </p>
+        <p class="pf-hint" *ngIf="!isDraftMonthlyConcert() && draft.paymentMode === 'pattuito_extra'">
           Con pattuito fuori fattura è consentito solo il metodo <strong>contanti</strong>.
-        </div>
+        </p>
       </div>
 
       <label class="full" *ngIf="draft.paymentMode === 'pattuito_fattura'">
         <span>Nota fattura gruppo</span>
-        <input type="text" [(ngModel)]="draft.groupInvoiceNote"
-               placeholder="Es. Fattura n.5/2026 — gruppo X divide IVA">
+        <input type="text" [(ngModel)]="draft.groupInvoiceNote" placeholder="Es. Fattura n.5/2026 — gruppo X divide IVA">
       </label>
-
-      <div class="full pf-iva-box" *ngIf="isCooperativeManagedDraft()">
-        <div class="pf-iva-row">
-          <label class="iva-pct-lbl">
-            <span>Commissione cooperativa (%)</span>
-            <input type="number" [(ngModel)]="draft.cooperativeFeePercent" min="0" max="60" step="0.5">
-          </label>
-          <label class="iva-pct-lbl">
-            <span>Costo fisso cooperativa (€)</span>
-            <input type="number" [(ngModel)]="draft.cooperativeFixedFee" min="0" step="0.01">
-          </label>
-          <div class="pf-iva-calc">
-            <div>Importo incassato cliente: <strong>{{ draft.receivedAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-            <div>Costi cooperativa: <strong>{{ draftCooperativeFeeAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-            <div class="pf-iva-total">Netto musicista: <strong>{{ draftCooperativeNetAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-          </div>
-        </div>
-        <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'bonifico' || draft.paymentMethod === 'pos'">
-          Bonifico/POS: il lordo arriva direttamente alla cooperativa, poi ricevi il netto pulito.
-        </p>
-        <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'assegno'">
-          Assegno: consegna o deposito assegno a favore della cooperativa, poi ricevi il netto pulito.
-        </p>
-        <p class="pf-iva-note" *ngIf="draft.paymentMethod === 'contanti'">
-          Contanti: incassi sul posto e versi alla cooperativa solo i costi fattura (INAIL/INPS/IVA + costi cooperativa).
-        </p>
-      </div>
-
-      <div class="full pf-iva-box" *ngIf="draft.paymentMode === 'fattura_diretta'">
-        <label class="pf-iva-exempt" *ngIf="draft.reimbursableExpenses > 0">
-          <input type="checkbox" [(ngModel)]="draft.includeExpensesInInvoice">
-          <span>Includi spese in fattura ({{ draft.reimbursableExpenses | currency:'EUR':'symbol':'1.0-2' }})</span>
-        </label>
-        <div class="pf-iva-row">
-          <label class="iva-pct-lbl">
-            <span>IVA (%)</span>
-            <input type="number" [(ngModel)]="draft.ivaPercent" min="0" max="22" step="1">
-          </label>
-          <div class="pf-iva-calc">
-            <div>Imponibile: <strong>{{ draftTaxableBase | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-            <div>IVA {{ draft.ivaPercent }}%: <strong>{{ draftIvaAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-            <div class="pf-iva-total">Totale fattura: <strong>{{ draftInvoiceTotal | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
-          </div>
-        </div>
-        <label class="pf-iva-exempt">
-          <input type="checkbox" [(ngModel)]="draft.enpalsExempt">
-          <span>Esente ENPALS/INPS — applicare regime agevolato</span>
-        </label>
-        <p class="pf-iva-note" *ngIf="draft.enpalsExempt">
-          Con esenzione ENPALS attiva: verificare l'applicazione del regime forfettario o agevolato per la propria categoria.
-        </p>
-      </div>
-
       <label class="full">
         <span>Note</span>
         <input type="text" [(ngModel)]="draft.notes" placeholder="Note opzionali">
       </label>
     </div>
 
+      <!-- Trattenute di legge cooperativa -->
+      <div class="full pf-box" *ngIf="isCooperativeManagedDraft()">
+        <div class="pf-box-head">Cooperativa</div>
+        <div class="pf-box-row">
+          <label class="pf-pct">
+            <span>N° componenti</span>
+            <input type="number" [(ngModel)]="draft.componentCount" min="1" step="1">
+          </label>
+          <details class="pf-sum tax-disclosure">
+            <summary>Trattenute: {{ draftCooperativeFeeAmount | currency:'EUR':'symbol':'1.0-2' }}</summary>
+            <div class="pf-line"><span>Imponibile</span><strong>{{ draftTaxableBase | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+            <div class="pf-line"><span>IRAP 3,90%</span><strong>{{ draftSerataTrattenute.irap | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+            <div class="pf-line"><span>INPS + INAIL ({{ draft.enpalsExempt ? '4,0122864%' : '27,1030763%' }})</span><strong>{{ draftSerataTrattenute.contributionTotal | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+            <div class="pf-line" *ngIf="draftSerataTrattenute.deductionPerComponent > 0"><span>Rimborso 46€ / componente</span><strong>{{ draftSerataTrattenute.deductionPerComponent | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+          </details>
+        </div>
+        <div class="pf-net">
+          <span class="pn-label"><i class="ti ti-wallet" aria-hidden="true"></i> Netto del nuovo incasso</span>
+          <strong class="pn-value">{{ draftCooperativeNetAmount | currency:'EUR':'symbol':'1.0-2' }}</strong>
+        </div>
+        <label class="pf-check">
+          <input type="checkbox" [ngModel]="draft.outsideResidenceComune" (ngModelChange)="setConcertOutside($event)" [disabled]="comuneStatus !== 'manual'">
+          <span>Concerto fuori Comune (rimborso forfettario 46€)</span>
+        </label>
+        <small aria-live="polite">{{ comuneHint }}</small>
+        <label class="pf-check" *ngIf="draft.paymentMode !== 'fattura_diretta'">
+          <input type="checkbox" [checked]="draft.enpalsExempt" disabled>
+          <span>Esente INPS ex ENPALS · dal profilo</span>
+        </label>
+        <p class="pf-warn" *ngIf="draft.paymentMethod === 'bonifico' || draft.paymentMethod === 'pos'">
+          Bonifico/POS: il lordo arriva direttamente alla cooperativa, poi ricevi il netto pulito.
+        </p>
+        <p class="pf-warn" *ngIf="draft.paymentMethod === 'assegno'">
+          Assegno: consegna o deposito l'assegno a favore della cooperativa, poi ricevi il netto pulito.
+        </p>
+        <p class="pf-warn" *ngIf="draft.paymentMethod === 'contanti'">
+          Contanti: incassi sul posto e versi alla cooperativa solo i costi fattura (INAIL/INPS/IVA + trattenute).
+        </p>
+        <p class="pf-warn" *ngIf="draftMinInvoiceWarning">{{ draftMinInvoiceWarning }}</p>
+      </div>
+
+      <!-- Fattura diretta / IVA -->
+      <div class="full pf-box" *ngIf="draft.paymentMode === 'fattura_diretta'">
+        <div class="pf-box-head"><i class="ti ti-file-invoice" aria-hidden="true"></i> Dati fiscali · fattura diretta</div>
+        <label class="pf-check" *ngIf="draft.reimbursableExpenses > 0">
+          <input type="checkbox" [(ngModel)]="draft.includeExpensesInInvoice">
+          <span>Includi spese in fattura ({{ draft.reimbursableExpenses | currency:'EUR':'symbol':'1.0-2' }})</span>
+        </label>
+        <div class="pf-box-row">
+          <label class="pf-pct">
+            <span>IVA (%)</span>
+            <input type="number" [(ngModel)]="draft.ivaPercent" min="0" max="22" step="1">
+          </label>
+          <div class="pf-sum">
+            <div class="pf-line"><span>Imponibile</span><strong>{{ draftTaxableBase | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+            <div class="pf-line"><span>IVA {{ draft.ivaPercent }}%</span><strong>{{ draftIvaAmount | currency:'EUR':'symbol':'1.0-2' }}</strong></div>
+          </div>
+        </div>
+        <div class="pf-net">
+          <span class="pn-label"><i class="ti ti-receipt" aria-hidden="true"></i> Totale fattura</span>
+          <strong class="pn-value">{{ draftInvoiceTotal | currency:'EUR':'symbol':'1.0-2' }}</strong>
+        </div>
+        <label class="pf-check">
+          <input type="checkbox" [checked]="draft.enpalsExempt" disabled>
+          <span>Esente ENPALS/INPS · dal profilo</span>
+        </label>
+        <p class="pf-warn" *ngIf="draft.enpalsExempt">
+          Con esenzione ENPALS attiva verifica l'applicazione del regime forfettario o agevolato per la tua categoria.
+        </p>
+      </div>
+
+    </div>
+
     <div class="pf-actions">
-      <button type="button" class="btn-cancel" (click)="closePaymentForm()">Annulla</button>
-      <button type="button" class="btn-save" (click)="savePayment()"
-              [disabled]="!draft.receivedAmount || draft.receivedAmount <= 0">
-        <i class="ti ti-check"></i> Salva pagamento
+      <button type="button" class="btn btn-ghost" (click)="closePaymentForm()">Chiudi</button>
+      <button type="button" class="btn btn-primary" (click)="savePayment()"
+              [disabled]="!draft.receivedAmount || draft.receivedAmount <= 0 || (isCooperativeManagedDraft() && comuneStatus === 'pending')">
+        <i class="ti ti-check" aria-hidden="true"></i> Salva pagamento
       </button>
     </div>
   </div>
 </ng-template>
 
-<!-- Mini tool tasse + gestione detrazioni fiscali (usato da entrambe le viste) -->
+<!-- Mini tool tasse + detrazioni fiscali del servizio (integrato nell'evento esploso) -->
 <ng-template #miniTaxTpl let-ev="ev">
-  <div class="mini-tax-box" *ngIf="miniTaxEventId === ev.id">
+  <div class="mini-tax" *ngIf="miniTaxEventId === ev.id">
     <div class="mini-tax-head">
-      <span class="mth-title"><i class="ti ti-calculator"></i> Mini tool tasse — {{ ev.title }}</span>
-      <button type="button" class="mth-close" (click)="toggleMiniTaxTool(ev)" title="Chiudi mini tool tasse" aria-label="Chiudi mini tool tasse">
-        <i class="ti ti-x"></i>
-      </button>
+      <span class="mt-title">Stima separata dal pagamento</span>
     </div>
 
     <div class="mini-tax-grid">
@@ -731,7 +869,22 @@
           <option value="piva">Partita IVA</option>
         </select>
       </label>
-      <ng-container *ngIf="miniTaxDraft.fiscalMode !== 'piva'">
+
+      <ng-container *ngIf="miniTaxDraft.fiscalMode === 'cooperativa'">
+        <label>N° componenti
+          <input type="number" min="1" step="1" [(ngModel)]="miniTaxDraft.componentCount">
+        </label>
+        <label class="mini-tax-flag">
+          <input type="checkbox" [ngModel]="miniTaxDraft.outsideResidenceComune" (ngModelChange)="setConcertOutside($event)" [disabled]="comuneStatus !== 'manual'">
+          <span>Fuori Comune (rimborso 46€) · {{ comuneHint }}</span>
+        </label>
+        <label class="mini-tax-flag">
+          <input type="checkbox" [checked]="miniTaxDraft.enpalsExempt" disabled>
+          <span>Esente INPS ex ENPALS · dal profilo</span>
+        </label>
+      </ng-container>
+
+      <ng-container *ngIf="miniTaxDraft.fiscalMode === 'associazione'">
         <label>Costo cooperativa %
           <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.cooperativeFeePercent">
         </label>
@@ -739,6 +892,7 @@
           <input type="number" min="0" step="0.1" [(ngModel)]="miniTaxDraft.cooperativeTaxPercent">
         </label>
       </ng-container>
+
       <ng-container *ngIf="miniTaxDraft.fiscalMode === 'piva'">
         <label>Regime fiscale
           <select [(ngModel)]="miniTaxDraft.taxRegime">
@@ -766,28 +920,26 @@
       </ng-container>
     </div>
 
-    <div class="mini-tax-results">
-      <span>Lordo: <strong>{{ miniTaxDraft.gross | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-      <span *ngIf="miniTaxDraft.fiscalMode !== 'piva'">Costi ente/cooperativa: <strong>{{ miniTaxCooperativeCosts | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-      <span *ngIf="miniTaxDraft.fiscalMode === 'piva'">Accantonamento tasse: <strong>{{ miniTaxDirectReserve | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-      <span>Netto immediato: <strong>{{ miniTaxImmediateNet | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-      <span>Netto stimato finale: <strong>{{ miniTaxEstimatedNet | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
-      <span *ngIf="miniTaxDeductionsTotal > 0">Con detrazioni/crediti: <strong>{{ miniTaxNetAfterDeductions | currency:'EUR':'symbol':'1.0-2' }}</strong></span>
+    <div class="mini-tax-out">
+      <div class="mto"><span>Lordo</span><b>{{ miniTaxDraft.gross | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+      <div class="mto" *ngIf="miniTaxDraft.fiscalMode !== 'piva'"><span>Costi ente/coop</span><b>{{ miniTaxCooperativeCosts | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+      <div class="mto" *ngIf="miniTaxDraft.fiscalMode === 'piva'"><span>Accantonamento tasse</span><b>{{ miniTaxDirectReserve | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+      <div class="mto"><span>Netto immediato</span><b>{{ miniTaxImmediateNet | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+      <div class="mto"><span>Netto stimato finale</span><b>{{ miniTaxEstimatedNet | currency:'EUR':'symbol':'1.0-2' }}</b></div>
+      <div class="mto mto-strong" *ngIf="miniTaxDeductionsTotal > 0"><span>Con detrazioni/crediti</span><b>{{ miniTaxNetAfterDeductions | currency:'EUR':'symbol':'1.0-2' }}</b></div>
     </div>
 
-    <!-- Detrazioni fiscali persistenti del servizio -->
     <div class="mini-tax-ded">
       <div class="mtd-head">
-        <span class="mtd-title"><i class="ti ti-receipt-tax"></i> Detrazioni / crediti d'imposta</span>
-        <button type="button" class="mtd-add" (click)="addTaxDeduction(ev)"
-                title="Aggiungi una detrazione fiscale a questo servizio" aria-label="Aggiungi detrazione fiscale">
-          <i class="ti ti-plus"></i>
+        <span class="mtd-title"><i class="ti ti-receipt-tax" aria-hidden="true"></i> Detrazioni / crediti d'imposta</span>
+        <button type="button" class="btn btn-soft btn-mini" (click)="addTaxDeduction(ev)" title="Aggiungi detrazione">
+          <i class="ti ti-plus" aria-hidden="true"></i> Aggiungi
         </button>
       </div>
       <p class="mtd-hint">Salvate in modo permanente per questo servizio e incluse nel netto stimato.</p>
 
       <div class="mtd-empty" *ngIf="deductionsForEvent(ev.id).length === 0">
-        Nessuna detrazione registrata. Usa <strong>+</strong> per aggiungerne una.
+        Nessuna detrazione registrata.
       </div>
 
       <div class="mtd-row" *ngFor="let d of deductionsForEvent(ev.id); trackBy: trackByDeductionFn">
@@ -796,105 +948,17 @@
           <option value="credito">Credito</option>
         </select>
         <input class="mtd-label" type="text" [(ngModel)]="d.label" (ngModelChange)="persistTaxDeductions()"
-               placeholder="Descrizione (es. spese instrument, previdenza)">
+               placeholder="Descrizione (es. spese strumenti, previdenza)">
         <input class="mtd-amount" type="number" min="0" step="0.01" [(ngModel)]="d.amount" (ngModelChange)="persistTaxDeductions()">
-        <button type="button" class="mtd-del" (click)="removeTaxDeduction(d.id)" title="Rimuovi detrazione" aria-label="Rimuovi detrazione">
-          <i class="ti ti-trash"></i>
+        <button type="button" class="btn-del" (click)="removeTaxDeduction(d.id)" title="Rimuovi detrazione" aria-label="Rimuovi detrazione">
+          <i class="ti ti-trash" aria-hidden="true"></i>
         </button>
       </div>
 
       <div class="mtd-total" *ngIf="miniTaxDeductionsTotal > 0">
         Totale detrazioni: <strong>{{ miniTaxDeductionsTotal | currency:'EUR':'symbol':'1.0-2' }}</strong>
-        · Netto stimato con detrazioni: <strong>{{ miniTaxNetAfterDeductions | currency:'EUR':'symbol':'1.0-2' }}</strong>
+        · Netto con detrazioni: <strong>{{ miniTaxNetAfterDeductions | currency:'EUR':'symbol':'1.0-2' }}</strong>
       </div>
     </div>
   </div>
 </ng-template>
-
-<!-- ═══ RIEPILOGO ══════════════════════════════════════════════════════════ -->
-<div class="riepilogo-section" *ngIf="activeSection === 'riepilogo'">
-
-  <!-- Card riepilogo -->
-  <div class="summary-grid">
-    <div class="summary-card income">
-      <span class="summary-icon">💶</span>
-      <div>
-        <div class="summary-label">Totale lordo</div>
-        <div class="summary-value">{{ totalGross | currency:'EUR':'symbol':'1.0-0' }}</div>
-      </div>
-    </div>
-    <div class="summary-card net">
-      <span class="summary-icon">💰</span>
-      <div>
-        <div class="summary-label">Totale netto</div>
-        <div class="summary-value">{{ totalNet | currency:'EUR':'symbol':'1.0-0' }}</div>
-      </div>
-    </div>
-    <div class="summary-card expense">
-      <span class="summary-icon">🗺️</span>
-      <div>
-        <div class="summary-label">Totale spese</div>
-        <div class="summary-value">{{ totalExpenses | currency:'EUR':'symbol':'1.0-2' }}</div>
-      </div>
-    </div>
-    <div class="summary-card balance" [class.positive]="balance >= 0" [class.negative]="balance < 0">
-      <span class="summary-icon">⚖️</span>
-      <div>
-        <div class="summary-label">Bilancio netto</div>
-        <div class="summary-value">{{ balance | currency:'EUR':'symbol':'1.0-2' }}</div>
-      </div>
-    </div>
-    <div class="summary-card cash" [class.positive]="cashBalance >= 0" [class.negative]="cashBalance < 0">
-      <span class="summary-icon">🏦</span>
-      <div>
-        <div class="summary-label">Bilancio di cassa (incassato − uscite)</div>
-        <div class="summary-value">{{ cashBalance | currency:'EUR':'symbol':'1.0-2' }}</div>
-        <div class="summary-label">Incassato {{ totalReceivedAllTime | currency:'EUR':'symbol':'1.0-0' }} · Uscite {{ totalExpensesAllTime | currency:'EUR':'symbol':'1.0-0' }}</div>
-      </div>
-    </div>
-    <div class="summary-card duty">
-      <span class="summary-icon">🧾</span>
-      <div>
-        <div class="summary-label">Detrazioni / crediti fiscali</div>
-        <div class="summary-value">{{ totalTaxDeductions | currency:'EUR':'symbol':'1.0-2' }}</div>
-      </div>
-    </div>
-    <div class="summary-card threshold" [class.positive]="invoiced5000Over === 0" [class.negative]="invoiced5000Over > 0">
-      <span class="summary-icon">📊</span>
-      <div>
-        <div class="summary-label">Fatturato concerti (soglia 5.000€)</div>
-        <div class="summary-value">{{ invoiced5000Counter | currency:'EUR':'symbol':'1.0-2' }}</div>
-        <div class="summary-label">Residuo: {{ invoiced5000Residual | currency:'EUR':'symbol':'1.0-2' }}</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Totali pattuito / ricevuto / in attesa -->
-  <div class="pay-totali">
-    <div class="tot-row" *ngIf="concertEvents.length > 0">
-      <div class="tot-label"><i class="ti ti-music"></i> Concerti</div>
-      <div class="tot-cols">
-        <div class="tot-item"><span>Pattuito totale</span><strong>{{ totalConcertiAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>Ricevuto</span><strong class="clr-success">{{ totalConcertiReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalConcertiOutstanding > 0">{{ totalConcertiOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-      </div>
-    </div>
-    <div class="tot-row" *ngIf="isTeacher && lessonEvents.length > 0">
-      <div class="tot-label"><i class="ti ti-school"></i> Lezioni</div>
-      <div class="tot-cols">
-        <div class="tot-item"><span>Pattuito totale</span><strong>{{ totalLezioniAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>Ricevuto</span><strong class="clr-success">{{ totalLezioniReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalLezioniOutstanding > 0">{{ totalLezioniOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-      </div>
-    </div>
-    <div class="tot-total tot-row">
-      <div class="tot-label"><i class="ti ti-sum"></i> Totale generale</div>
-      <div class="tot-cols">
-        <div class="tot-item"><span>Pattuito totale</span><strong>{{ totalAllAgreed | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>Ricevuto</span><strong class="clr-success">{{ totalAllReceived | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-        <div class="tot-item"><span>In attesa</span><strong [class.clr-danger]="totalAllOutstanding > 0">{{ totalAllOutstanding | currency:'EUR':'symbol':'1.0-0' }}</strong></div>
-      </div>
-    </div>
-  </div>
-
-</div>

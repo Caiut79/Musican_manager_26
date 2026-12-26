@@ -17,7 +17,7 @@
 </div>
 
 <div class="empty-state" *ngIf="filtered.length === 0">
-  <span class="empty-icon">📋</span>
+  <span class="empty-icon"><i class="ti ti-clipboard-text" aria-hidden="true"></i></span>
   <p>Nessun evento nello storico</p>
   <small>Gli eventi con data passata appariranno qui</small>
 </div>
@@ -37,8 +37,8 @@
         </div>
       </div>
       <div class="h-details" *ngIf="e.venue || e.band.length > 0">
-        <span *ngIf="e.venue">📍 {{ e.venue }}</span>
-        <span *ngIf="e.band.length > 0">🎸 {{ bandNames(e.band) }}</span>
+        <span *ngIf="e.venue"><i class="ti ti-map-pin" aria-hidden="true"></i> {{ e.venue }}</span>
+        <span *ngIf="e.band.length > 0"><i class="ti ti-guitar-pick" aria-hidden="true"></i> {{ bandNames(e.band) }}</span>
       </div>
     </div>
   </div>

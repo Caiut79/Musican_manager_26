@@ -3,7 +3,7 @@
   margin: 18px auto;
   background: var(--surface);
   border: 1px solid #dbe4ff;
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 20px;
   box-shadow: var(--shadow);
 }
@@ -48,7 +48,7 @@ h1 {
 .paper {
   margin-top: 12px;
   border: 1px solid #dbe4ff;
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 18px;
   background: var(--surface);
 }
@@ -89,7 +89,7 @@ h2 {
 .event-box {
   margin-top: 12px;
   border: 1px solid #dbe4ff;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 12px;
   display: grid;
   grid-template-columns: repeat(2, minmax(220px, 1fr));
@@ -173,7 +173,7 @@ h2 {
 
 .btn-primary {
   border: none;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 10px 14px;
   background: linear-gradient(135deg, #4f46e5, #2563eb);
   color: #fff;
@@ -181,7 +181,7 @@ h2 {
 
 .btn-outline {
   border: 1px solid #dbe4ff;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 10px 14px;
   background: var(--surface);
   color: var(--clr-secondary);
@@ -189,7 +189,7 @@ h2 {
 
 .btn-ghost {
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 10px 14px;
   background: transparent;
   color: var(--text);
@@ -226,7 +226,7 @@ h2 {
 
 .sig-wrapper {
   border: 1px dashed var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   overflow: hidden;
 }

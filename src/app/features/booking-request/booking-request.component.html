@@ -82,8 +82,8 @@
             </div>
           </div>
         </div>
-        <div class="date-busy-warn" *ngIf="isDateBusy(0) && !isSlotBusy(0)">⚠ Ci sono già impegni in questa data</div>
-        <div class="date-busy-block" *ngIf="isSlotBusy(0)">🚫 Questo orario è già occupato — scegli un altro orario</div>
+        <div class="date-busy-warn" *ngIf="isDateBusy(0) && !isSlotBusy(0)"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Ci sono già impegni in questa data</div>
+        <div class="date-busy-block" *ngIf="isSlotBusy(0)"><i class="ti ti-ban" aria-hidden="true"></i> Questo orario è già occupato — scegli un altro orario</div>
       </div>
 
       <!-- Multiple dates: compact rows with inline event type -->
@@ -106,17 +106,17 @@
                   <span>Spese comprese</span>
                 </label>
               </div>
-              <button type="button" class="remove-date-btn" (click)="removeDateSlot(i)" title="Rimuovi">✕</button>
+              <button type="button" class="remove-date-btn" (click)="removeDateSlot(i)" title="Rimuovi" aria-label="Rimuovi data"><i class="ti ti-x" aria-hidden="true"></i></button>
             </div>
-            <div class="date-busy-warn" *ngIf="isDateBusy(i) && !isSlotBusy(i)">⚠ Impegni già presenti in questa data</div>
-            <div class="date-busy-block" *ngIf="isSlotBusy(i)">🚫 Orario occupato</div>
+            <div class="date-busy-warn" *ngIf="isDateBusy(i) && !isSlotBusy(i)"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Impegni già presenti in questa data</div>
+            <div class="date-busy-block" *ngIf="isSlotBusy(i)"><i class="ti ti-ban" aria-hidden="true"></i> Orario occupato</div>
           </div>
         </div>
       </div>
 
       <div class="add-date-wrap" *ngIf="dates.length < 10">
         <button type="button" class="add-date-btn" (click)="addDateSlot()">
-          + Aggiungi {{ dates.length === 0 ? 'una data' : 'altra data' }}
+          <i class="ti ti-plus" aria-hidden="true"></i> Aggiungi {{ dates.length === 0 ? 'una data' : 'altra data' }}
         </button>
         <span class="add-date-hint" *ngIf="dates.length >= 1">Puoi richiedere fino a 10 date</span>
       </div>
@@ -135,7 +135,7 @@
     </form>
 
     <div class="ok" *ngIf="sent">
-      <span class="ok-icon">✓</span>
+      <span class="ok-icon"><i class="ti ti-check" aria-hidden="true"></i></span>
       <div>
         <strong>
           <ng-container *ngIf="sentCount > 1; else singleSentLabel">{{ sentCount }} richieste inviate</ng-container>

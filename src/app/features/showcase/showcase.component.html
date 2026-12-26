@@ -4,9 +4,9 @@
     <p class="g-subtitle">Il tuo profilo pubblico per farti trovare da chi cerca musica dal vivo, DJ set o lezioni.</p>
   </div>
   <div class="head-actions">
-    <a class="btn-outline" routerLink="/profile"><i class="ti ti-user-edit"></i> Modifica profilo</a>
+    <a class="btn-outline" routerLink="/profile"><i class="ti ti-user-edit" aria-hidden="true"></i> Modifica profilo</a>
     <button type="button" class="btn-primary" (click)="openPreview()">
-      <i class="ti ti-external-link"></i> Apri anteprima
+      <i class="ti ti-external-link" aria-hidden="true"></i> Apri anteprima
     </button>
   </div>
 </div>
@@ -15,7 +15,7 @@
 <section class="status-card" [class.is-complete]="isComplete">
   <div class="status-main">
     <span class="status-icon">
-      <i class="ti" [ngClass]="isComplete ? 'ti-circle-check' : 'ti-target-arrow'"></i>
+      <i class="ti" [ngClass]="isComplete ? 'ti-circle-check' : 'ti-target-arrow'" aria-hidden="true"></i>
     </span>
     <div class="status-text">
       <p class="status-title">{{ statusLabel }}</p>
@@ -35,7 +35,7 @@
   <div class="col-main">
     <!-- Anteprima pubblica -->
     <div class="g-card">
-      <h2 class="g-section-title"><i class="ti ti-eye"></i> Anteprima pubblica</h2>
+      <h2 class="g-section-title"><i class="ti ti-eye" aria-hidden="true"></i> Anteprima pubblica</h2>
 
       <div class="preview-head">
         <span class="pp-avatar">{{ initials }}</span>
@@ -43,10 +43,10 @@
           <p class="pp-name">{{ musicianName }}</p>
           <ul class="pp-roles">
             <li class="pp-role" *ngFor="let r of roles">
-              <i class="ti {{ r.icon }}"></i> {{ r.label }}
+              <i class="ti {{ r.icon }}" aria-hidden="true"></i> {{ r.label }}
             </li>
           </ul>
-          <p class="pp-base" *ngIf="homeBase"><i class="ti ti-map-pin"></i> {{ homeBase }}</p>
+          <p class="pp-base" *ngIf="homeBase"><i class="ti ti-map-pin" aria-hidden="true"></i> {{ homeBase }}</p>
         </div>
       </div>
 
@@ -76,23 +76,23 @@
         <span class="pp-block-label">Social</span>
         <div class="chip-row">
           <a class="social-chip" *ngFor="let s of socialLinks" [href]="s.url" target="_blank" rel="noopener">
-            <i class="ti {{ s.icon }}"></i> {{ s.label }}
+            <i class="ti {{ s.icon }}" aria-hidden="true"></i> {{ s.label }}
           </a>
         </div>
       </div>
 
       <div class="pp-actions">
-        <a class="btn-outline" [routerLink]="['/calendar', slug]"><i class="ti ti-calendar"></i> Calendario pubblico</a>
-        <a class="btn-outline" [routerLink]="['/book', slug]"><i class="ti ti-send"></i> Modulo richieste</a>
+        <a class="btn-outline" [routerLink]="['/calendar', slug]"><i class="ti ti-calendar" aria-hidden="true"></i> Calendario pubblico</a>
+        <a class="btn-outline" [routerLink]="['/book', slug]"><i class="ti ti-send" aria-hidden="true"></i> Modulo richieste</a>
       </div>
     </div>
 
     <!-- Checklist -->
     <div class="g-card">
-      <h2 class="g-section-title"><i class="ti ti-list-check"></i> Completa il profilo</h2>
+      <h2 class="g-section-title"><i class="ti ti-list-check" aria-hidden="true"></i> Completa il profilo</h2>
       <ul class="checklist">
         <li class="check-row" *ngFor="let item of checklist" [class.done]="item.done">
-          <span class="check-box"><i class="ti" [ngClass]="item.done ? 'ti-check' : 'ti-minus'"></i></span>
+          <span class="check-box"><i class="ti" [ngClass]="item.done ? 'ti-check' : 'ti-minus'" aria-hidden="true"></i></span>
           <span class="check-body">
             <span class="check-label">{{ item.label }}</span>
             <span class="check-hint">{{ item.hint }}</span>
@@ -107,45 +107,45 @@
   <aside class="col-side">
     <!-- Condivisione -->
     <div class="g-card">
-      <h2 class="g-section-title"><i class="ti ti-share-3"></i> Fatti trovare</h2>
+      <h2 class="g-section-title"><i class="ti ti-share-3" aria-hidden="true"></i> Fatti trovare</h2>
       <p class="g-hint">Condividi questo link: chi lo apre vede la tua vetrina e può chiederti una data.</p>
 
       <div class="link-row">
         <code class="link-value">{{ publicLink }}</code>
         <button type="button" class="btn-primary" (click)="copyLink(publicLink, 'public')">
-          <i class="ti" [ngClass]="copiedKey === 'public' ? 'ti-check' : 'ti-copy'"></i>
+          <i class="ti" [ngClass]="copiedKey === 'public' ? 'ti-check' : 'ti-copy'" aria-hidden="true"></i>
           {{ copiedKey === 'public' ? 'Copiato!' : 'Copia' }}
         </button>
       </div>
 
       <div class="share-row">
         <button type="button" class="share-btn" (click)="shareWhatsApp()">
-          <i class="ti ti-brand-whatsapp"></i> WhatsApp
+          <i class="ti ti-brand-whatsapp" aria-hidden="true"></i> WhatsApp
         </button>
         <button type="button" class="share-btn" (click)="shareNative()">
-          <i class="ti ti-share"></i> Condividi
+          <i class="ti ti-share" aria-hidden="true"></i> Condividi
         </button>
         <button type="button" class="share-btn" (click)="openPreview()">
-          <i class="ti ti-external-link"></i> Apri
+          <i class="ti ti-external-link" aria-hidden="true"></i> Apri
         </button>
       </div>
     </div>
 
     <!-- QR -->
     <div class="g-card">
-      <h2 class="g-section-title"><i class="ti ti-qrcode"></i> Codice QR</h2>
+      <h2 class="g-section-title"><i class="ti ti-qrcode" aria-hidden="true"></i> Codice QR</h2>
       <p class="g-hint">Falloscanerizzare al volo da una locandina, un volantino o direttamente dallo schermo.</p>
       <div class="qr-frame">
         <img [src]="qrUrl" [alt]="'Codice QR della vetrina di ' + musicianName" width="240" height="240" loading="lazy">
       </div>
       <a class="qr-download" [href]="qrUrl" target="_blank" rel="noopener">
-        Apri il QR a schermo intero <i class="ti ti-arrow-up-right"></i>
+        Apri il QR a schermo intero <i class="ti ti-arrow-up-right" aria-hidden="true"></i>
       </a>
     </div>
 
     <!-- BandManager -->
     <div class="g-card">
-      <h2 class="g-section-title"><i class="ti ti-broadcast"></i> BandManager</h2>
+      <h2 class="g-section-title"><i class="ti ti-broadcast" aria-hidden="true"></i> BandManager</h2>
       <div class="bm-row">
         <span class="bm-label">Codice artista</span>
         <span class="bm-value" [class.is-empty]="!code">{{ code || 'Non assegnato' }}</span>

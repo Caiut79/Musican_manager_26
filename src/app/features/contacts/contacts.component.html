@@ -177,10 +177,10 @@
         <div class="meta" *ngIf="c.billingVatNumber || c.billingSdi || c.billingPec">
           P.IVA {{ c.billingVatNumber || '—' }} • SDI {{ c.billingSdi || '—' }} • PEC {{ c.billingPec || '—' }}
         </div>
-        <div class="meta" *ngIf="c.positionCity || c.positionAddress">📍 {{ c.positionCity }} {{ c.positionAddress }}</div>
-        <div class="meta" *ngIf="c.phone || c.email">📞 {{ c.phone || '—' }} • ✉ {{ c.email || '—' }}</div>
+        <div class="meta" *ngIf="c.positionCity || c.positionAddress"><i class="ti ti-map-pin" aria-hidden="true"></i> {{ c.positionCity }} {{ c.positionAddress }}</div>
+        <div class="meta" *ngIf="c.phone || c.email"><i class="ti ti-phone" aria-hidden="true"></i> {{ c.phone || '—' }} • <i class="ti ti-mail" aria-hidden="true"></i> {{ c.email || '—' }}</div>
         <div class="meta" *ngIf="canShowParentConsent(c)">
-          👨‍👩‍👧 Genitore: {{ c.parentName || '—' }} • {{ c.parentPhone || '—' }} • {{ c.parentEmail || '—' }}
+          <i class="ti ti-users" aria-hidden="true"></i> Genitore: {{ c.parentName || '—' }} • {{ c.parentPhone || '—' }} • {{ c.parentEmail || '—' }}
         </div>
         <div class="meta" *ngIf="canShowParentConsent(c)">
           Link consenso privacy: {{ consentLink(c.id) }}
@@ -201,7 +201,11 @@
         <button type="button" class="btn-remove" (click)="requestRemove(c)">Rimuovi</button>
       </div>
     </div>
-    <div class="empty" *ngIf="!filteredContacts.length">Nessun contatto in rubrica</div>
+    <div class="empty-state" *ngIf="!filteredContacts.length">
+      <i class="ti ti-users" aria-hidden="true"></i>
+      <p>Nessun contatto in rubrica</p>
+      <button type="button" class="btn-primary" (click)="openNewContactForm()">Nuovo contatto</button>
+    </div>
   </div>
 </section>
 

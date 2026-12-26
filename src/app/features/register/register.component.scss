@@ -13,7 +13,7 @@
   position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 28px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -45,7 +45,7 @@
   img {
     width: 28px;
     height: 28px;
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     padding: 4px;
     background: linear-gradient(180deg, rgba(124, 58, 237, 0.12), rgba(37, 99, 235, 0.1));
   }
@@ -80,7 +80,7 @@ h1 {
   gap: 8px;
   margin: 0 0 18px;
   padding: 6px;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--surface-2, #f8fafc);
   border: 1px solid var(--border);
 }
@@ -90,7 +90,7 @@ h1 {
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 10px 12px;
   font-size: 12px;
   font-weight: 700;
@@ -122,7 +122,7 @@ label {
 
 input {
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
   padding: 13px 14px;
   font-size: 15px;
   background: rgba(255, 255, 255, 0.86);
@@ -137,7 +137,7 @@ input {
   margin-top: 8px;
   min-height: 48px;
   border: none;
-  border-radius: 16px;
+  border-radius: var(--radius);
   background: linear-gradient(180deg, var(--clr-primary) 0%, var(--clr-primary-hover) 100%);
   color: #fff;
   padding: 12px 16px;
@@ -267,7 +267,7 @@ input {
   align-items: center;
   gap: 12px;
   padding: 15px 16px;
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(10px);
@@ -276,7 +276,7 @@ input {
   i {
     width: 42px;
     height: 42px;
-    border-radius: 14px;
+    border-radius: var(--radius);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -307,7 +307,7 @@ input {
 
   .auth-card,
   .auth-side-panel {
-    border-radius: 22px;
+    border-radius: var(--radius-lg);
   }
 
   .auth-card,

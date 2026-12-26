@@ -41,7 +41,7 @@
 
   @media (max-width: 430px) {
     padding: 14px;
-    border-radius: 14px;
+    border-radius: var(--radius);
   }
 }
 
@@ -58,7 +58,7 @@ h2 {
   padding: 10px 12px;
   border: 1px dashed var(--border-focus);
   background: var(--clr-primary-light);
-  border-radius: 12px;
+  border-radius: var(--radius);
   margin-bottom: 12px;
   display: flex;
   flex-direction: column;
@@ -78,14 +78,14 @@ label {
 
 input {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 10px 12px;
   width: 100%;
 }
 
 .btn-primary {
   border: none;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 10px 14px;
   background: var(--clr-primary);
   color: #fff;
@@ -94,7 +94,7 @@ input {
 .result {
   margin-top: 10px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
 }
 
@@ -173,7 +173,7 @@ input {
 
 .item {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 12px;
   display: grid;
   gap: 6px;
@@ -305,7 +305,7 @@ input {
 
 .detail-kpi {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   padding: 12px;
   display: grid;
@@ -351,6 +351,21 @@ input {
 .empty {
   color: var(--text-muted);
   font-size: 13px;
+}
+
+/* Stato vuoto uniforme (classe condivisa con le altre sezioni) */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  color: var(--text-muted);
+  text-align: center;
+
+  .empty-icon { font-size: 40px; opacity: 0.4; }
+  p { margin: 0; font-size: 15px; }
+  small { font-size: 12px; }
 }
 
 @media (max-width: 430px) {

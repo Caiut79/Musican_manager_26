@@ -4,7 +4,8 @@
     <p class="subtitle">Gestisci concerti, prove e sessioni con compensi e formazione</p>
   </div>
   <button type="button" class="btn-primary" (click)="showForm = !showForm">
-    {{ showForm ? '✕ Chiudi' : '+ Nuovo evento' }}
+    <i class="ti" [ngClass]="showForm ? 'ti-x' : 'ti-plus'" aria-hidden="true"></i>
+    {{ showForm ? 'Chiudi' : 'Nuovo evento' }}
   </button>
 </div>
 
@@ -66,14 +67,14 @@
   <div class="band-section">
     <div class="band-header">
       <h3>Formazione / Band</h3>
-      <button type="button" class="btn-outline" (click)="addBandMember()">+ Aggiungi musicista</button>
+      <button type="button" class="btn-outline" (click)="addBandMember()"><i class="ti ti-plus" aria-hidden="true"></i> Aggiungi musicista</button>
     </div>
 
     <div class="band-list" [formArrayName]="'band'">
       <div class="band-member" *ngFor="let m of bandArray.controls; index as i" [formGroupName]="i">
         <input type="text" formControlName="name" placeholder="Nome musicista">
         <input type="text" formControlName="instrument" placeholder="Strumento">
-        <button type="button" class="btn-remove" (click)="removeBandMember(i)" title="Rimuovi">✕</button>
+        <button type="button" class="btn-remove" (click)="removeBandMember(i)" title="Rimuovi" aria-label="Rimuovi musicista"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
     </div>
 
@@ -98,7 +99,7 @@
 
 <!-- Events list -->
 <div class="empty-state" *ngIf="filteredEvents.length === 0">
-  <span class="empty-icon">🎵</span>
+  <span class="empty-icon"><i class="ti ti-music" aria-hidden="true"></i></span>
   <p>Nessun evento trovato</p>
   <button type="button" class="btn-primary" (click)="showForm = true">Aggiungi il primo evento</button>
 </div>
@@ -118,16 +119,16 @@
         <div class="event-right">
           <span class="event-type-badge" [ngClass]="e.type">{{ typeLabel(e.type) }}</span>
           <span class="event-status" [ngClass]="e.status">{{ statusLabel(e.status) }}</span>
-          <button type="button" class="btn-remove" (click)="requestDeleteEvent(e)" title="Elimina">🗑</button>
+          <button type="button" class="btn-remove" (click)="requestDeleteEvent(e)" title="Elimina" aria-label="Elimina evento"><i class="ti ti-trash" aria-hidden="true"></i></button>
         </div>
       </div>
 
       <div class="event-details">
-        <span *ngIf="e.venue || e.address">📍 {{ e.venue || e.address }}</span>
-        <span *ngIf="e.netFee > 0">💰 {{ e.netFee | currency:'EUR':'symbol':'1.0-0' }} netto</span>
-        <span *ngIf="e.grossFee > 0">💶 {{ e.grossFee | currency:'EUR':'symbol':'1.0-0' }} lordo</span>
+        <span *ngIf="e.venue || e.address"><i class="ti ti-map-pin" aria-hidden="true"></i> {{ e.venue || e.address }}</span>
+        <span *ngIf="e.netFee > 0"><i class="ti ti-coins" aria-hidden="true"></i> {{ e.netFee | currency:'EUR':'symbol':'1.0-0' }} netto</span>
+        <span *ngIf="e.grossFee > 0"><i class="ti ti-currency-euro" aria-hidden="true"></i> {{ e.grossFee | currency:'EUR':'symbol':'1.0-0' }} lordo</span>
         <span *ngIf="e.compensoType" class="comptype" [ngClass]="e.compensoType">{{ compensoLabel(e.compensoType) }}</span>
-        <span *ngIf="e.band.length > 0">🎸 {{ e.band.length }} musicisti</span>
+        <span *ngIf="e.band.length > 0"><i class="ti ti-guitar-pick" aria-hidden="true"></i> {{ e.band.length }} musicisti</span>
       </div>
 
       <div class="band-chips" *ngIf="e.band.length > 0">
@@ -136,9 +137,9 @@
 
       <!-- Navigation buttons -->
       <div class="event-nav" *ngIf="e.venue || e.address">
-        <button type="button" class="nav-btn-sm waze"   (click)="openEventNav(e, 'waze')">🧭 Waze</button>
-        <button type="button" class="nav-btn-sm google" (click)="openEventNav(e, 'google')">🗺 Google Maps</button>
-        <button type="button" class="nav-btn-sm apple"  (click)="openEventNav(e, 'apple')">🍎 Apple Maps</button>
+        <button type="button" class="nav-btn-sm waze"   (click)="openEventNav(e, 'waze')"><i class="ti ti-compass" aria-hidden="true"></i> Waze</button>
+        <button type="button" class="nav-btn-sm google" (click)="openEventNav(e, 'google')"><i class="ti ti-map" aria-hidden="true"></i> Google Maps</button>
+        <button type="button" class="nav-btn-sm apple"  (click)="openEventNav(e, 'apple')"><i class="ti ti-brand-apple" aria-hidden="true"></i> Apple Maps</button>
       </div>
     </div>
   </div>

@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { SharedModule } from '../../shared/shared.module';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { SupabaseService } from '../../core/supabase.service';
+import { NotificationService } from '../../core/notification.service';
 import { readEventsWithBackfill, persistEventsWithSync } from '../../core/local-storage.service';
 
 // Helper per parsing JSON sicuro da localStorage
@@ -75,7 +76,7 @@ type CommunicationLogEntry = {
   standalone: true,
   imports: [SharedModule],
   templateUrl: './communication.component.html',
-  styleUrls: ['./communication.component.scss']
+  styleUrls: ['./communication.component.scss', '../../shared/pending-panel.scss']
 })
 export class CommunicationComponent implements OnInit {
   settingsForm!: FormGroup;
@@ -106,7 +107,11 @@ export class CommunicationComponent implements OnInit {
     'Toscana', 'Trentino-Alto Adige', 'Umbria', "Valle d'Aosta", 'Veneto'
   ];
 
-  constructor(private fb: FormBuilder, private supabase: SupabaseService) {}
+  constructor(private fb: FormBuilder, private supabase: SupabaseService, private notices: NotificationService) {}
+
+  get pendingRequests(): BookingRequestEntry[] {
+    return this.bookingRequests.filter(request => request.status === 'new');
+  }
 
   ngOnInit(): void {
     const profile = safeParse<any>(localStorage.getItem('mm_profile_snapshot'), {});
@@ -765,6 +770,7 @@ export class CommunicationComponent implements OnInit {
     const updated = this.bookingRequests.map(r => r.id === requestId ? { ...r, ...patch } : r);
     this.bookingRequests = updated.sort((a, b) => `${b.createdAt || ''}`.localeCompare(`${a.createdAt || ''}`));
     localStorage.setItem('mm_booking_requests', JSON.stringify(this.bookingRequests));
+    this.notices.emitUnread();
     const musicianId = `${localStorage.getItem('musicianId') || ''}`.trim();
     if (musicianId) {
       void this.supabase.syncBookingRequestsFromLocalStorage(musicianId, this.bookingSlug, this.affiliationCode);

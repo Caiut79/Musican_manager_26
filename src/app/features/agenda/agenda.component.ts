@@ -7,7 +7,8 @@ import { takeUntil } from 'rxjs/operators';
 import { SupabaseService } from '../../core/supabase.service';
 import { EventDetail, BandMember, PaymentStatus } from '../../models/event-detail';
 import { readEventsWithBackfill, persistEventsWithSync } from '../../core/local-storage.service';
-import { formatItalianAddressLabel, italianAddressTypeScore } from '../../core/italian-geo';
+import { searchItalianPlaces } from '../../core/italian-place-search';
+import { EventPlaceFieldComponent } from '../../shared/event-place-field.component';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 
 // Helper parsing JSON sicuro da localStorage (pattern condiviso)
@@ -77,9 +78,9 @@ type AgendaMonthGroup = { label: string; events: EventDetail[] };
 @Component({
   selector: 'app-agenda',
   standalone: true,
-  imports: [SharedModule, ConfirmDialogComponent],
+  imports: [SharedModule, ConfirmDialogComponent, EventPlaceFieldComponent],
   templateUrl: './agenda.component.html',
-  styleUrls: ['./agenda.component.scss']
+  styleUrls: ['./agenda.component.scss', '../../shared/concert-sheet.scss']
 })
 export class AgendaComponent implements OnInit, OnDestroy {
   fullEvents: EventDetail[] = [];
@@ -97,6 +98,7 @@ export class AgendaComponent implements OnInit, OnDestroy {
   selectedEventFull: EventDetail | null = null;
   editMode = false;
   detailForm!: FormGroup;
+  detailSaveAttempted = false;
 
   // Stato modale di conferma eliminazione evento (Agenda)
   deleteConfirm = { open: false, id: '', label: '' };
@@ -473,16 +475,10 @@ export class AgendaComponent implements OnInit, OnDestroy {
     const controller = new AbortController();
     this.addressAborter = controller;
     try {
-      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=7&countrycodes=it&addressdetails=1`;
-      const res = await fetch(url, {
-        headers: { 'Accept-Language': 'it' },
-        signal: controller.signal
-      });
-      if (!res.ok) return;
-      const rows = await res.json();
+      const places = await searchItalianPlaces(query, controller.signal);
       const current = safeTrim(this.draft.address);
       if (this.normalizeAddress(current) !== this.normalizeAddress(query)) return;
-      this.addressSuggestions = this.rankAddressRows(rows, query).slice(0, 7).map(x => x.label);
+      this.addressSuggestions = places;
     } catch (error: any) {
       if (error?.name !== 'AbortError') this.addressSuggestions = [];
     }
@@ -581,7 +577,6 @@ export class AgendaComponent implements OnInit, OnDestroy {
       this.quickCreateError = 'Slot già occupato: scegli un altro orario';
       return;
     }
-    if (!window.confirm('Salvare questo nuovo servizio in agenda?')) return;
     const now = new Date().toISOString();
     const isLesson = this.draft.kind === 'lesson';
     const isDjSet = this.draft.kind === 'dj_set';
@@ -689,6 +684,7 @@ export class AgendaComponent implements OnInit, OnDestroy {
     this.selectedEventId = eventId;
     this.selectedEventFull = { ...found };
     this.editMode = false;
+    this.detailSaveAttempted = false;
 
     // Popola il form di modifica con i dati dell'evento (per quando entreremo in edit)
     const bandArr = this.detailForm.get('band') as FormArray;
@@ -756,7 +752,13 @@ export class AgendaComponent implements OnInit, OnDestroy {
 
   /** Passa dalla visualizzazione alla modalità di modifica (o viceversa) */
   toggleEdit(): void {
-    this.editMode = !this.editMode;
+    if (this.editMode && this.selectedEventId) {
+      this.openEventDetail(this.selectedEventId);
+      return;
+    }
+    this.detailForm.markAsUntouched();
+    this.detailSaveAttempted = false;
+    this.editMode = true;
   }
 
   /** Getter comodo per il FormArray della band nel modale dettaglio */
@@ -798,10 +800,9 @@ export class AgendaComponent implements OnInit, OnDestroy {
 
   /** Salva le modifiche dell'evento (update persistente in localStorage) */
   saveDetail(): void {
+    this.detailSaveAttempted = true;
     if (this.detailForm.invalid) { this.detailForm.markAllAsTouched(); return; }
     if (!this.selectedEventId) return;
-    if (!window.confirm('Confermare le modifiche a questo evento?')) return;
-
     const v = this.detailForm.value;
     const all: EventDetail[] = readEventsWithBackfill();
     const idx = all.findIndex(e => e.id === this.selectedEventId);
@@ -1088,35 +1089,8 @@ export class AgendaComponent implements OnInit, OnDestroy {
     });
   }
 
-  private rankAddressRows(rows: any[], query: string): Array<{ label: string; score: number }> {
-    const normalizedQuery = this.normalizeAddress(query);
-    const seen = new Set<string>();
-    const ranked: Array<{ label: string; score: number }> = [];
-    for (const row of rows) {
-      const label = this.formatAddressLabel(row);
-      const key = this.normalizeAddress(label);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      const addresstype = `${row?.addresstype || row?.type || ''}`.toLowerCase();
-      const importance = Number(row?.importance || 0);
-      let score = this.addressTypeScore(addresstype) + Math.max(0, Math.min(30, importance * 30));
-      if (key.startsWith(normalizedQuery)) score += 40;
-      else if (key.includes(normalizedQuery)) score += 20;
-      ranked.push({ label, score });
-    }
-    return ranked.sort((a, b) => b.score - a.score);
-  }
-
-  private formatAddressLabel(row: any): string {
-    return formatItalianAddressLabel(row, value => this.normalizeAddress(value));
-  }
-
   private normalizeAddress(value: string): string {
     return safeTrim(value.toLowerCase()).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  }
-
-  private addressTypeScore(addresstype: string): number {
-    return italianAddressTypeScore(addresstype);
   }
 
   private toLocalIsoDate(date: Date): string {

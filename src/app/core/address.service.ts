@@ -140,6 +140,47 @@ export interface SuggestOptions {
 
 @Injectable({ providedIn: 'root' })
 export class AddressService {
+  private readonly municipalities = new Map<string, Promise<string | null>>();
+
+  /** Identità amministrativa, non il nome del borgo o del quartiere visualizzato. */
+  municipalityKey(address: string): Promise<string | null> {
+    const q = address.trim();
+    const key = normalizeGeoText(q);
+    if (!key) return Promise.resolve(null);
+    const cached = this.municipalities.get(key);
+    if (cached) return cached;
+    const pending = this.lookupMunicipality(q).then(result => {
+      if (!result) this.municipalities.delete(key);
+      return result;
+    });
+    this.municipalities.set(key, pending);
+    return pending;
+  }
+
+  private async lookupMunicipality(q: string): Promise<string | null> {
+    const params = new URLSearchParams({ q, format: 'geocodejson', countrycodes: 'it', addressdetails: '1', limit: '5', 'accept-language': 'it' });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, { signal: controller.signal });
+      if (!response.ok) return null;
+      const data = await response.json();
+      const keys = new Set<string>();
+      for (const feature of data.features) {
+        const g = feature.properties?.geocoding;
+        const comune = g?.admin?.level8 || (g?.osm_key === 'boundary' && g.osm_value === 'administrative' && g.type === 'city' ? g.name : '');
+        const provincia = g?.admin?.level6 || g?.county;
+        if (!comune || !provincia) return null;
+        keys.add(`${normalizeGeoText(comune)}|${normalizeGeoText(provincia)}`);
+      }
+      return keys.size === 1 ? [...keys][0] : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /**
    * Factory: creates an independent AddressChannel with its own AbortController.
    * Each component that shows an address input should call this once.

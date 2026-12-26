@@ -5,23 +5,38 @@
   </div>
 </div>
 
+<ng-container *ngIf="pendingRequests as pending">
+  <section class="pending-panel" *ngIf="pending.length" aria-label="Richieste segnalate nel menu">
+    <h2>Richieste da gestire ({{ pending.length }})</h2>
+    <p>Indica la disponibilità per ogni data. Le richieste già gestite restano nello storico.</p>
+    <div class="pending-list">
+      <div class="pending-item" *ngFor="let r of pending">
+        <i class="ti ti-bell" aria-hidden="true"></i>
+        <span><strong>{{ r.customerName || 'Cliente' }}</strong> · {{ r.eventDate | date:'dd/MM/yyyy' }} {{ r.eventTime }} · {{ roleLabelFor(r.role) }} {{ r.eventCity }}</span>
+        <button type="button" (click)="toggleDateAvailability(r)">Disponibile</button>
+        <button type="button" (click)="declineRequest(r)">Non disponibile</button>
+      </div>
+    </div>
+  </section>
+</ng-container>
+
 <div class="role-switcher">
-  <button type="button" class="role-btn" [class.active]="activeRole === 'musician'" [disabled]="!roleEnabled.musician" (click)="selectRole('musician')">🎵 Musicista</button>
-  <button type="button" class="role-btn" [class.active]="activeRole === 'dj'" [disabled]="!roleEnabled.dj" (click)="selectRole('dj')">🎧 DJ</button>
-  <button type="button" class="role-btn" [class.active]="activeRole === 'teacher'" [disabled]="!roleEnabled.teacher" (click)="selectRole('teacher')">🎓 Insegnante</button>
+  <button type="button" class="role-btn" [class.active]="activeRole === 'musician'" [disabled]="!roleEnabled.musician" (click)="selectRole('musician')"><i class="ti ti-music" aria-hidden="true"></i> Musicista</button>
+  <button type="button" class="role-btn" [class.active]="activeRole === 'dj'" [disabled]="!roleEnabled.dj" (click)="selectRole('dj')"><i class="ti ti-headphones" aria-hidden="true"></i> DJ</button>
+  <button type="button" class="role-btn" [class.active]="activeRole === 'teacher'" [disabled]="!roleEnabled.teacher" (click)="selectRole('teacher')"><i class="ti ti-school" aria-hidden="true"></i> Insegnante</button>
 </div>
 
 <!-- ═══ ACCORDION: Link di prenotazione ═══ -->
 <div class="accordion-card" [class.open]="linkExpanded">
   <button type="button" class="accordion-trigger" (click)="linkExpanded = !linkExpanded">
-    <span class="acc-icon">🔗</span>
+    <span class="acc-icon"><i class="ti ti-link" aria-hidden="true"></i></span>
     <span class="acc-title">Link di prenotazione</span>
     <span class="acc-badge" *ngIf="bookingSlug">Attivo</span>
     <span class="acc-chevron">{{ linkExpanded ? '▲' : '▼' }}</span>
   </button>
   <div class="accordion-body" *ngIf="linkExpanded">
     <div class="alert-info" *ngIf="!bookingSlug">
-      ⚠ Completa prima il <a routerLink="/profile">profilo musicista</a> con nome e cognome.
+      <i class="ti ti-alert-triangle" aria-hidden="true"></i> Completa prima il <a routerLink="/profile">profilo musicista</a> con nome e cognome.
     </div>
 
     <div class="link-box" *ngIf="bookingSlug">
@@ -41,19 +56,20 @@
       </div>
       <div class="share-buttons">
         <button type="button" class="share-btn copy" (click)="copyLink()">
-          {{ copied ? '✓ Copiato!' : '📋 Copia link' }}
+          <i class="ti" [ngClass]="copied ? 'ti-check' : 'ti-clipboard-text'" aria-hidden="true"></i>
+          {{ copied ? 'Copiato!' : 'Copia link' }}
         </button>
         <button type="button" class="share-btn whatsapp" (click)="shareWhatsApp()">
-          💬 WhatsApp
+          <i class="ti ti-brand-whatsapp" aria-hidden="true"></i> WhatsApp
         </button>
         <button type="button" class="share-btn native" (click)="shareNative()">
-          🔗 Condividi
+          <i class="ti ti-link" aria-hidden="true"></i> Condividi
         </button>
       </div>
     </div>
 
     <div class="preview-box">
-      <div class="preview-header">👁 Anteprima form cliente</div>
+      <div class="preview-header"><i class="ti ti-eye" aria-hidden="true"></i> Anteprima form cliente</div>
       <div class="preview-body">
         <div class="preview-field"><label>Ruolo</label><div class="preview-input">{{ roleLabel }}</div></div>
         <div class="preview-field"><label>Nome</label><div class="preview-input">Mario Rossi</div></div>
@@ -74,14 +90,14 @@
 <!-- ═══ ACCORDION: Impostazioni ═══ -->
 <div class="accordion-card" [class.open]="settingsExpanded">
   <button type="button" class="accordion-trigger" (click)="settingsExpanded = !settingsExpanded">
-    <span class="acc-icon">⚙️</span>
+    <span class="acc-icon"><i class="ti ti-settings" aria-hidden="true"></i></span>
     <span class="acc-title">Impostazioni {{ roleLabel }}</span>
     <span class="acc-chevron">{{ settingsExpanded ? '▲' : '▼' }}</span>
   </button>
   <div class="accordion-body" *ngIf="settingsExpanded" [formGroup]="settingsForm">
 
     <div class="settings-group">
-      <h3>💶 Tariffa serata</h3>
+      <h3><i class="ti ti-currency-euro" aria-hidden="true"></i> Tariffa serata</h3>
       <div class="row">
         <label>Minimo (€)
           <input type="number" formControlName="minFee" min="0" step="50">
@@ -97,7 +113,7 @@
     </div>
 
     <div class="settings-group">
-      <h3>🌍 Zona operativa</h3>
+      <h3><i class="ti ti-world" aria-hidden="true"></i> Zona operativa</h3>
       <div class="row">
         <label>Città / comune di partenza
           <input type="text" formControlName="departureCity" placeholder="es. Milano">
@@ -126,7 +142,7 @@
     </div>
 
     <div class="settings-group">
-      <h3>📅 Disponibilità</h3>
+      <h3><i class="ti ti-calendar-event" aria-hidden="true"></i> Disponibilità</h3>
       <div class="check-row">
         <label class="check-label">
           <input type="checkbox" formControlName="availWeekdays">
@@ -148,7 +164,7 @@
     </div>
 
     <div class="settings-group">
-      <h3>👤 Visibilità profilo</h3>
+      <h3><i class="ti ti-user" aria-hidden="true"></i> Visibilità profilo</h3>
       <div class="check-row">
         <label class="check-label">
           <input type="checkbox" formControlName="showInstrument">
@@ -175,7 +191,8 @@
     </label>
 
     <button type="button" class="btn-primary" (click)="saveSettings()">
-      {{ saved ? '✓ Salvato!' : 'Salva impostazioni' }}
+      <i class="ti ti-check" *ngIf="saved" aria-hidden="true"></i>
+      {{ saved ? 'Salvato!' : 'Salva impostazioni' }}
     </button>
   </div>
 </div>
@@ -245,8 +262,8 @@
               <span class="batch-date-loc" *ngIf="r.eventCity && batch.requests.length > 1">{{ r.eventCity }}</span>
               <button type="button" class="avail-toggle" [class.avail-yes]="r.status === 'confirmed' || r.status === 'receipt_sent'"
                       [class.avail-no]="r.status === 'declined'" (click)="toggleDateAvailability(r)">
-                <span *ngIf="r.status === 'confirmed' || r.status === 'receipt_sent'">✓ Disponibile</span>
-                <span *ngIf="r.status === 'declined'">✕ Non disponibile</span>
+                <span *ngIf="r.status === 'confirmed' || r.status === 'receipt_sent'"><i class="ti ti-check" aria-hidden="true"></i> Disponibile</span>
+                <span *ngIf="r.status === 'declined'"><i class="ti ti-x" aria-hidden="true"></i> Non disponibile</span>
                 <span *ngIf="r.status === 'new'">Da gestire</span>
               </button>
             </div>
@@ -260,6 +277,7 @@
           <!-- Internal notes -->
           <div class="batch-notes">
             <textarea class="notes-textarea" [value]="batch.requests[0].internalNotes || ''"
+                      aria-label="Note interne"
                       (blur)="saveInternalNotes(batch, $any($event.target).value)"
                       placeholder="Note interne (visibili solo a te)..."></textarea>
           </div>
@@ -267,32 +285,35 @@
           <!-- Single action bar -->
           <div class="batch-actions">
             <button type="button" class="ra-btn ra-contact" (click)="ensureContactForRequest(batch.requests[0])" [disabled]="hasRequestContact(batch.requests[0])">
-              {{ hasRequestContact(batch.requests[0]) ? '✓ In rubrica' : '+ Rubrica' }}
+              <i class="ti" [ngClass]="hasRequestContact(batch.requests[0]) ? 'ti-check' : 'ti-plus'" aria-hidden="true"></i>
+              {{ hasRequestContact(batch.requests[0]) ? 'In rubrica' : 'Rubrica' }}
             </button>
             <button type="button" class="ra-btn ra-primary" (click)="sendBatchReceipt(batch)">Invia ricevuta</button>
-            <button type="button" class="ra-btn ra-whatsapp" (click)="contactViaWhatsApp(batch.requests[0])">💬 WhatsApp</button>
+            <button type="button" class="ra-btn ra-whatsapp" (click)="contactViaWhatsApp(batch.requests[0])"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i> WhatsApp</button>
             <button type="button" class="ra-btn ra-danger" (click)="declineBatch(batch)" *ngIf="batchStatus(batch) !== 'declined'">Rifiuta tutte</button>
           </div>
 
           <!-- Inline reply -->
           <div class="reply-section" *ngIf="replyingTo === batch.batchId">
-            <textarea class="reply-textarea" [(ngModel)]="replyMessage" placeholder="Scrivi messaggio di risposta..."></textarea>
+            <textarea class="reply-textarea" aria-label="Messaggio di risposta" [(ngModel)]="replyMessage" placeholder="Scrivi messaggio di risposta..."></textarea>
             <div class="reply-actions">
-              <button type="button" class="ra-btn ra-whatsapp" (click)="sendBatchReply(batch, 'whatsapp')" [disabled]="!replyMessage.trim()">💬 WhatsApp</button>
-              <button type="button" class="ra-btn ra-outline" (click)="sendBatchReply(batch, 'email')" [disabled]="!replyMessage.trim()">✉ Email</button>
+              <button type="button" class="ra-btn ra-whatsapp" (click)="sendBatchReply(batch, 'whatsapp')" [disabled]="!replyMessage.trim()"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i> WhatsApp</button>
+              <button type="button" class="ra-btn ra-outline" (click)="sendBatchReply(batch, 'email')" [disabled]="!replyMessage.trim()"><i class="ti ti-mail" aria-hidden="true"></i> Email</button>
               <button type="button" class="ra-btn ra-ghost" (click)="replyingTo = ''">Annulla</button>
             </div>
           </div>
           <button type="button" class="reply-toggle" *ngIf="replyingTo !== batch.batchId" (click)="replyingTo = batch.batchId; replyMessage = ''">
-            ✏️ Rispondi
+            <i class="ti ti-writing" aria-hidden="true"></i> Rispondi
           </button>
         </div>
       </div>
       <ng-template #noRequests>
         <div class="empty-state">
-          <div class="empty-icon">📬</div>
+          <div class="empty-icon"><i class="ti ti-inbox" aria-hidden="true"></i></div>
           <div>Nessuna richiesta ricevuta per {{ roleLabel }}</div>
           <div class="empty-hint">Condividi il link di prenotazione per ricevere richieste</div>
+          <!-- CTA che riutilizza lo stato esistente dell'accordion del link di prenotazione -->
+          <button type="button" class="btn-primary" (click)="linkExpanded = true">Apri link di prenotazione</button>
         </div>
       </ng-template>
     </div>
@@ -313,7 +334,7 @@
       </div>
       <ng-template #noContacts>
         <div class="empty-state">
-          <div class="empty-icon">👥</div>
+          <div class="empty-icon"><i class="ti ti-users" aria-hidden="true"></i></div>
           <div>Nessun contatto nello storico {{ roleLabel }}</div>
         </div>
       </ng-template>
@@ -336,7 +357,7 @@
       </div>
       <ng-template #noLogs>
         <div class="empty-state">
-          <div class="empty-icon">📋</div>
+          <div class="empty-icon"><i class="ti ti-clipboard-text" aria-hidden="true"></i></div>
           <div>Nessuna azione registrata per {{ roleLabel }}</div>
         </div>
       </ng-template>

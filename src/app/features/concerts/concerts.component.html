@@ -6,25 +6,26 @@
   </div>
   <div class="header-actions">
     <button type="button" class="btn-outline" (click)="openImport()">
-      ⬇︎ Importa concerti
+      <i class="ti ti-download" aria-hidden="true"></i> Importa concerti
     </button>
     <button type="button" class="btn-primary" (click)="showForm = !showForm">
-      {{ showForm ? '✕ Chiudi' : '＋ Nuovo concerto' }}
+      <i class="ti" [ngClass]="showForm ? 'ti-x' : 'ti-plus'" aria-hidden="true"></i>
+      {{ showForm ? 'Chiudi' : 'Nuovo concerto' }}
     </button>
   </div>
 </div>
 
 <div class="import-backdrop" *ngIf="showImport" (click)="closeImport()">
-  <div class="import-modal" (click)="$event.stopPropagation()" (paste)="onImportPaste($event)">
+  <div class="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-modal-title" (click)="$event.stopPropagation()" (paste)="onImportPaste($event)">
     <div class="im-head">
       <div class="im-head-text">
-        <div class="im-title">Importa concerti</div>
+        <div class="im-title" id="import-modal-title">Importa concerti</div>
         <div class="im-sub">Incolla da Excel (TAB) o compila le righe qui sotto</div>
       </div>
       <div class="im-actions">
         <button type="button" class="btn-ghost btn-sm" (click)="addImportRows(5)">+5 righe</button>
         <button type="button" class="btn-outline btn-sm" (click)="resolveImportAddresses()" [disabled]="importResolving">
-          📍 Cerca indirizzi
+          <i class="ti ti-map-pin" aria-hidden="true"></i> Cerca indirizzi
         </button>
         <button type="button" class="btn-primary btn-sm" (click)="confirmImport()" [disabled]="!canConfirmImport">
           Importa
@@ -95,7 +96,7 @@
               </select>
             </td>
             <td class="col-actions">
-              <button type="button" class="btn-remove" (click)="removeImportRow(r.id)" title="Rimuovi">✕</button>
+              <button type="button" class="btn-remove" (click)="removeImportRow(r.id)" title="Rimuovi" aria-label="Rimuovi riga"><i class="ti ti-x" aria-hidden="true"></i></button>
             </td>
           </tr>
         </tbody>
@@ -115,7 +116,7 @@
 <section class="card form-card" *ngIf="showForm" [formGroup]="form">
   <h2 class="card-title" *ngIf="!editingConcertId">Nuovo concerto</h2>
   <h2 class="card-title edit-mode" *ngIf="editingConcertId">
-    ✎ Modifica concerto
+    <i class="ti ti-pencil" aria-hidden="true"></i> Modifica concerto
   </h2>
   <div class="grid">
     <label>Titolo *
@@ -150,7 +151,7 @@
 
     <div class="span-2 expense-row">
       <button type="button" class="btn-outline btn-icon" (click)="launchExpenseCalculator()">
-        🚗 Calcola spese di viaggio
+        <i class="ti ti-car" aria-hidden="true"></i> Calcola spese di viaggio
       </button>
     </div>
 
@@ -203,12 +204,12 @@
     <div class="box">
       <div class="box-head">
         <h3>Band / formazioni</h3>
-        <button type="button" class="btn-outline btn-sm" (click)="addBand()">+ Aggiungi</button>
+        <button type="button" class="btn-outline btn-sm" (click)="addBand()"><i class="ti ti-plus" aria-hidden="true"></i> Aggiungi</button>
       </div>
       <div formArrayName="bands" class="stack">
         <div *ngFor="let b of bandsArray.controls; index as i" class="row">
           <input type="text" [formControlName]="i" placeholder="Nome band">
-          <button type="button" class="btn-remove" (click)="removeBand(i)" title="Rimuovi">✕</button>
+          <button type="button" class="btn-remove" (click)="removeBand(i)" title="Rimuovi" aria-label="Rimuovi band"><i class="ti ti-x" aria-hidden="true"></i></button>
         </div>
         <p class="empty-hint" *ngIf="!bandsArray.length">Nessuna band aggiunta</p>
       </div>
@@ -216,12 +217,12 @@
     <div class="box">
       <div class="box-head">
         <h3>Musicisti</h3>
-        <button type="button" class="btn-outline btn-sm" (click)="addMusician()">+ Aggiungi</button>
+        <button type="button" class="btn-outline btn-sm" (click)="addMusician()"><i class="ti ti-plus" aria-hidden="true"></i> Aggiungi</button>
       </div>
       <div formArrayName="musicians" class="stack">
         <div *ngFor="let m of musiciansArray.controls; index as i" class="row">
           <input type="text" [formControlName]="i" placeholder="Nome musicista">
-          <button type="button" class="btn-remove" (click)="removeMusician(i)" title="Rimuovi">✕</button>
+          <button type="button" class="btn-remove" (click)="removeMusician(i)" title="Rimuovi" aria-label="Rimuovi musicista"><i class="ti ti-x" aria-hidden="true"></i></button>
         </div>
         <p class="empty-hint" *ngIf="!musiciansArray.length">Nessun musicista aggiunto</p>
       </div>
@@ -231,7 +232,8 @@
   <!-- Nuovo contatto inline -->
   <div class="span-2">
     <button type="button" class="btn-ghost btn-sm" (click)="toggleInlineContact()">
-      {{ showInlineContact ? '▲ Chiudi nuovo contatto' : '＋ Nuovo contatto rubrica' }}
+      <span *ngIf="showInlineContact">▲ Chiudi nuovo contatto</span>
+      <span *ngIf="!showInlineContact"><i class="ti ti-plus" aria-hidden="true"></i> Nuovo contatto rubrica</span>
     </button>
   </div>
   <div class="inline-grid" *ngIf="showInlineContact">
@@ -283,7 +285,8 @@
         Annulla
       </button>
       <button type="button" class="btn-primary" (click)="saveConcert()">
-        {{ editingConcertId ? '💾 Salva modifiche' : 'Salva concerto' }}
+        <span *ngIf="editingConcertId"><i class="ti ti-device-floppy" aria-hidden="true"></i> Salva modifiche</span>
+        <span *ngIf="!editingConcertId">Salva concerto</span>
       </button>
     </div>
   </div>
@@ -350,30 +353,30 @@
   <button type="button" class="btn-toggle btn-upcoming"
           [class.active]="concertSection === 'attivi'"
           (click)="setConcertSection('attivi')">
-    🕒 In programma ({{ activeConcertCount }})
+    <i class="ti ti-clock" aria-hidden="true"></i> In programma ({{ activeConcertCount }})
   </button>
   <button type="button" class="btn-toggle btn-past"
           [class.active]="concertSection === 'svolti'"
           (click)="setConcertSection('svolti')">
-    📚 Concerti Passati / Archivio ({{ pastConcertCount }})
+    <i class="ti ti-books" aria-hidden="true"></i> Concerti Passati / Archivio ({{ pastConcertCount }})
   </button>
 </div>
 
 <!-- Titolo sezione esplicito per maggior chiarezza -->
 <div class="section-title-band" *ngIf="concertSection === 'attivi'">
   <span class="stb-label attivi">
-    🕒 CONCERTI IN PROGRAMMA — dal più vicino al più lontano
+    <i class="ti ti-clock" aria-hidden="true"></i> CONCERTI IN PROGRAMMA — dal più vicino al più lontano
   </span>
 </div>
 <div class="section-title-band" *ngIf="concertSection === 'svolti'">
   <span class="stb-label svolti">
-    📚 ARCHIVIO CONCERTI PASSATI — dal più recente al più vecchio
+    <i class="ti ti-books" aria-hidden="true"></i> ARCHIVIO CONCERTI PASSATI — dal più recente al più vecchio
   </span>
 </div>
 
 <div class="view-toggle">
   <button type="button" class="btn-toggle" [class.active]="viewMode === 'band'" (click)="viewMode = 'band'">
-    🎸 Per band
+    <i class="ti ti-guitar-pick" aria-hidden="true"></i> Per band
   </button>
   <button type="button" class="btn-toggle" [class.active]="viewMode === 'list'" (click)="viewMode = 'list'">
     ≡ Elenco
@@ -420,11 +423,15 @@
              [class.focused]="focusedConcertId === c.id">
           <ng-container *ngTemplateOutlet="concertCard; context: { $implicit: c }"></ng-container>
         </div>
-        <p class="empty-state" *ngIf="!g.concerts.length">Nessun concerto per questa band</p>
+        <p class="empty-state" *ngIf="!g.concerts.length"><i class="ti ti-music" aria-hidden="true"></i> Nessun concerto per questa band</p>
       </div>
     </div>
   </div>
-  <p class="empty-state top-gap" *ngIf="!bandGroups.length">Nessuna band trovata con i filtri selezionati</p>
+  <p class="empty-state top-gap" *ngIf="!bandGroups.length">
+    <i class="ti ti-search" aria-hidden="true"></i>
+    Nessuna band trovata con i filtri selezionati
+    <button type="button" class="btn-outline btn-sm" (click)="resetFilters()">Azzera filtri</button>
+  </p>
 </div>
 
 <!-- ══════════════════════════════════════════ VISTA ELENCO -->
@@ -434,13 +441,13 @@
        [class.focused]="focusedConcertId === c.id">
     <ng-container *ngTemplateOutlet="concertCard; context: { $implicit: c }"></ng-container>
   </div>
-  <p class="empty-state" *ngIf="!filteredConcerts.length">{{ concertsEmptyLabel }}</p>
+  <p class="empty-state" *ngIf="!filteredConcerts.length"><i class="ti ti-music" aria-hidden="true"></i> {{ concertsEmptyLabel }}</p>
 </div>
 
 <!-- ══════════════════════════════════════════ CONCERT CARD TEMPLATE -->
 <ng-template #concertCard let-c>
   <!-- Riga sommario (sempre visibile) -->
-  <div class="cc-summary" (click)="toggleConcertExpanded(c.id)">
+  <div class="cc-summary" role="button" tabindex="0" (click)="toggleConcertExpanded(c.id)" (keydown.enter)="toggleConcertExpanded(c.id)">
     <div class="cc-date-badge">
       <span class="cc-day">{{ c.date | date:'dd' }}</span>
       <span class="cc-month">{{ c.date | date:'MMM' }}</span>
@@ -461,7 +468,7 @@
         {{ concertPaymentStateLabel(c) }}
       </span>
       <span class="expense-chip" *ngIf="hasTravelExpenseCalculated(c)">
-        🚗 Spese calcolate
+        <i class="ti ti-car" aria-hidden="true"></i> Spese calcolate
       </span>
     </div>
     <div class="cc-fee">
@@ -522,7 +529,7 @@
       <div class="pb-right">
         <button type="button" class="btn-edit-payment" title="Modifica importi dovuto / ricevuto (apri fatturazione)"
                 (click)="goToAccountingForConcert(c)">
-          ✎ Modifica
+          <i class="ti ti-pencil" aria-hidden="true"></i> Modifica
         </button>
       </div>
     </div>
@@ -547,28 +554,30 @@
       </div>
       <div class="action-btns">
         <button type="button" class="btn-outline btn-sm" (click)="startEditConcert(c)">
-          ✎ Modifica
+          <i class="ti ti-pencil" aria-hidden="true"></i> Modifica
         </button>
         <button type="button" class="btn-sm"
                 [ngClass]="concertPaymentState(c) === 'pagato' ? 'btn-success-outline' : 'btn-primary'"
                 (click)="togglePaidDirect(c, $event)"
                 title="{{ concertPaymentState(c) === 'pagato' ? 'Rimuovi marcatura pagato' : 'Segna come interamente pagato' }}"
                 *ngIf="c.executionStatus === 'effettuato' || c.executionStatus === 'da_fare'">
-          {{ concertPaymentState(c) === 'pagato' ? '✓ Pagato' : '💳 Segna pagato' }}
+          <i class="ti" [ngClass]="concertPaymentState(c) === 'pagato' ? 'ti-check' : 'ti-credit-card'" aria-hidden="true"></i>
+          {{ concertPaymentState(c) === 'pagato' ? 'Pagato' : 'Segna pagato' }}
         </button>
         <button type="button" class="btn-outline btn-sm" (click)="copyConfirmationLink(c.id)">
-          {{ copiedId === c.id ? '✓ Copiato' : '🔗 Link PDF' }}
+          <i class="ti" [ngClass]="copiedId === c.id ? 'ti-check' : 'ti-link'" aria-hidden="true"></i>
+          {{ copiedId === c.id ? 'Copiato' : 'Link PDF' }}
         </button>
         <button type="button" class="btn-outline btn-sm" (click)="launchExpenseCalculatorForConcert(c)">
-          🚗 Calcola spese
+          <i class="ti ti-car" aria-hidden="true"></i> Calcola spese
         </button>
         <button type="button" class="btn-outline btn-sm" *ngIf="inpsExemptProfile" (click)="openExemptionModule(c)">
-          📄 Genera PDF esenzione
+          <i class="ti ti-file-text" aria-hidden="true"></i> Genera PDF esenzione
         </button>
         <button type="button" class="btn-primary btn-sm"
                 *ngIf="isConcertPending(c) && concertPaymentCadence(c) === 'prestazione'"
                 (click)="goToAccountingForConcert(c)">
-          💳 Registra pagamento
+          <i class="ti ti-credit-card" aria-hidden="true"></i> Registra pagamento
         </button>
         <button type="button" class="btn-outline btn-sm"
                 *ngIf="concertPaymentCadence(c) === 'mensile'"

@@ -143,8 +143,9 @@ export function buildContractPdfBody(c: Contract): string {
 
 /** CSS del documento di stampa del contratto. */
 export function contractPdfCss(): string {
-  return `*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:Inter,Arial,sans-serif;background:#f5f3ff;color:#0f172a;padding:28px}
+  return `@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Manrope,Arial,sans-serif;background:#f5f3ff;color:#0f172a;padding:28px}
 .pdf-shell{max-width:820px;margin:0 auto;background:#fff;border:1px solid #e9d5ff;border-radius:14px;padding:26px 28px}
 .pdf-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .brand{font-weight:800;color:#5b21b6;font-size:18px;letter-spacing:.02em}
@@ -158,7 +159,7 @@ h2{font-size:12px;text-transform:uppercase;color:#5b21b6;letter-spacing:.08em;ma
 .meta-table tr:last-child td{border-bottom:none}
 .meta-table td:first-child{width:34%;color:#64748b}
 .meta-table td:last-child{font-weight:600;color:#0f172a}
-.clause-box{background:#faf5ff;border:1px solid #e9d5ff;border-left:4px solid #7c3aed;border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.7}
+.clause-box{background:#faf5ff;border:1px solid #ddd6fe;border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.7}
 .signature-section{margin-top:2px}
 .sig-grid{display:flex;gap:24px;margin-top:8px}
 .sig-block{flex:1}
